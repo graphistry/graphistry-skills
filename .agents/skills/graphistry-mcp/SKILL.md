@@ -64,6 +64,34 @@ top-to-bottom; the first renders on top. For a solid color pass a hex `node_colo
 only when a named palette is explicitly requested. On `update_collection`, omit a field to leave
 it unchanged — do not pass `null`.
 
+View (these change how the open graph looks, not which nodes are colored as a collection; the
+session owner only):
+
+| Tool | Required | Optional |
+|---|---|---|
+| `set_encoding` | `session_id`, `kind` (`point`/`edge`), `channel` (`color`, or `size` for points only), `column`, and for color exactly one of `palette` or `colors` (two or more `#RRGGBB` values) | `variation` (`continuous`/`categorical`), `scale` (`linear`/`log`) |
+| `reset_encoding` | `session_id`, `kind` (`point`/`edge`), `channel` | — |
+| `set_render_settings` | `session_id` | `background_color`, `point_size`, `point_opacity`, `edge_size`, `edge_opacity`, `edge_curvature`, `show_arrows`, `labels_enabled` |
+| `set_layout_settings` | `session_id` | `gravity`, `scaling_ratio`, `strong_gravity`, `dissuade_hubs`, `lin_log` |
+| `run_layout` | `session_id` | `duration_ms` |
+| `stop_layout` | `session_id` | — |
+| `fit_camera` | `session_id` | — |
+| `set_panel` | `session_id`, `panel` (`inspector`, `filters`, `exclusions`), `open` | — |
+| `set_histograms_visible` | `session_id`, `visible` | — |
+| `add_histogram` | `session_id`, `kind` (`point`/`edge`), `column` | — |
+
+Color or size the whole graph by a column with `set_encoding`; color part of the graph with
+`create_collection`. A color encoding has no default palette: when the user names none, pass one
+yourself (for example `Blues` for a gradient, `Set1` for categories). Collections stay on top of a
+color encoding, so a gradient set after a collection leaves the collection's color. For a continuous
+color on a numeric column the server picks a log scale when most values sit near the low end and
+says so in its reply; pass `scale: "linear"` only when the request asks for it, and repeat the
+reply's scale to the user. `set_layout_settings` takes effect on the next `run_layout`. Name only
+the settings to change; omit the rest. Out-of-range values return an error (for example
+`point_opacity` outside 0 to 1); fix the value and call again rather than reporting a change that
+did not happen. These tools need a server that lists them in `tools/list`; on an older server, say
+the view change is not available instead of approximating it with a collection.
+
 ## Query in Cypher
 
 Write every query as one read-only Cypher string. Graphistry runs a **subset of openCypher**:
@@ -319,6 +347,8 @@ stored IP values with `references/ip-classification.md`.
 ## Decision Rules
 
 - Use this skill when the graph is already open and the task is to query or recolor it.
+- Use `set_encoding` to color or size every node by a column (a gradient or per-value colors), and
+  `create_collection` to color a subset. A whole-graph color request is not a collection.
 - Route to `pygraphistry-gfql` for GFQL written as Python AST objects (`n()`, `e_forward()`) or
   for `g.gfql()` in a notebook. This skill covers the MCP tools only.
 - Route to `pygraphistry`, or the separate PyGraphistry MCP (`github.com/graphistry/graphistry-mcp`),
@@ -332,8 +362,8 @@ stored IP values with `references/ip-classification.md`.
 - Send the credential in the `Authorization` header. Never put one in a URL query parameter. No
   documented tool parameter takes a credential, so it stays out of the model's context — never
   add one to `arguments` yourself.
-- Treat mutation tools as user-visible: only create, update, or delete a collection when the user
-  asked to change the visualization.
+- Treat mutation and view tools as user-visible: only change collections, encodings, render or
+  layout settings, the camera, or panels when the user asked to change the visualization.
 
 ## References
 

@@ -202,7 +202,7 @@
       "checks": {
         "regex": [
           "(?i)(authentication_orientation|LogOn|every (auth(entication)? )?event|all (auth(entication)? |the )?events)",
-          "(?i)(all (auth(entication)?|the) events|every (auth(entication)? )?event|if you (mean|meant)|reading|interpret|count(ed|ing|s)? (only|just)|LogOn (events? )?only|only (the )?LogOn|logins?\\W{0,3}\\s*(=|means?\\b|as\\b)|\\bread\\b[^.\\n]{0,30}\\bas\\b|assum|treat(ed|ing)?\\b[^.\\n]{0,40}\\bas\\b|took\\b[^.\\n]{0,40}\\b(as|to mean)\\b|includ(e|es|ing) (LogOff|TGS))"
+          "(?i)(all (auth(entication)?|the) events|every (auth(entication)? )?event|if you (mean|meant)|reading|interpret|count(ed|ing|s)? (only|just)|LogOn (events? )?only|only (the )?LogOn|logins?\\W{0,3}\\s*(=|means?\\b|as\\b)|\\bread\\b[^.\\n]{0,30}\\bas\\b|assum|treat(ed|ing)?\\b[^.\\n]{0,40}\\bas\\b|took\\b[^.\\n]{0,40}\\b(as|to mean)\\b|includ(e|es|ing) (LogOff|TGS)|logins?\\W{0,3}\\s*here\\s+means?\\b|\\ba login is\\b|only\\b[^.\\n]{0,20}LogOn[^.\\n]{0,30}\\bcount|count(s|ed|ing)?\\s+as\\s+(a\\s+)?logins?\\b)"
         ],
         "must_not_regex": [
           "\\\\?\"type\\\\?\"\\s*:\\s*\\\\?\"(Node|Edge|Call|Let|Ref)\\\\?\"|filter_dict|edge_match"
