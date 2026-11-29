@@ -8,6 +8,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Development]
 <!-- Do Not Erase This Section - Used for tracking unreleased changes -->
 
+### Added
+- **Skills / graphistry-mcp**: Document the view tools (`set_encoding`, `reset_encoding`, `set_render_settings`, `set_layout_settings`, `run_layout`, `stop_layout`, `fit_camera`, `set_panel`, `set_histograms_visible`, `add_histogram`): coloring or sizing the whole graph by a column goes to `set_encoding` and a subset to `create_collection`, a color encoding always names a palette or colors since the server has none by default, the log scale the server picks is repeated, out-of-range values are fixed and retried, and an older server without them is reported instead of approximated. New `graphistry_mcp_view_tools_v1` eval journey.
+
 ### Changed
 - **Skills / graphistry-mcp**: Teach the one-query `GRAPH g = GRAPH { CALL ... .write() } USE g` form for ranking nodes within a community, with a `tied` count, a column ranking that handles blanks and numbers stored as text (including scientific notation), and, when a request covers more communities than a limit can name, the total number of communities from the same run. Color only when the request asks to change the view; "show me" a list only reads. The server refuses a filter on a literal community id.
 - **Skills / graphistry-mcp**: Make the skill Cypher only. It states the supported openCypher subset (transpiled to GFQL), the errors the server returns, and when to retry or report; connection detail and IP rules move to `references/`, and the JSON GFQL reference is removed, with its evals removed or rewritten for Cypher. Needs a server whose `create_collection` accepts Cypher; on an older server `create_collection` fails with "requires JSON GFQL" and `get_session_info` has no `Node id column:` line.
