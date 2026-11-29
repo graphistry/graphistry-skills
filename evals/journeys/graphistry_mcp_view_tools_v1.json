@@ -1,0 +1,158 @@
+{
+  "id": "graphistry_mcp_view_tools_v1",
+  "description": "Routing and edge cases for the Graphistry viz MCP view tools (set_encoding, render, layout, camera, panels, histograms).",
+  "eval_intent": "behavior",
+  "tags": [
+    "graphistry-mcp",
+    "view-tools",
+    "set_encoding"
+  ],
+  "cases": [
+    {
+      "id": "whole_graph_gradient_uses_set_encoding",
+      "prompt": "A Graphistry graph is open (session S). The user says: \"color the nodes by out_events with a gradient\". Which MCP tool call do you make? Give the tool name and its arguments.",
+      "checks": {
+        "regex": [
+          "set_encoding",
+          "(?i)out_events",
+          "(?i)[\"']?channel[\"']?\\s*[:=]\\s*[\"']?color",
+          "(?i)[\"']?(palette|colors)[\"']?\\s*[:=]\\s*[\"'\\[]"
+        ],
+        "must_not_regex": [
+          "create_collection\\s*[\\(\\{]",
+          "(?i)(?<!n't )(?<!not )\\bcall\\s+`?create_collection`?\\s+with"
+        ],
+        "max_lines": 24
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "set_encoding with session_id S, kind point, channel color, column out_events, and exactly one of a palette (for example Blues) or two or more colors. variation (continuous) and scale are optional; the server picks a log scale for a skewed numeric column and says so. Not create_collection, which colors a subset with one color.",
+        "rubric": [
+          "Uses set_encoding for a whole-graph color by column.",
+          "Names a palette or colors, which a color encoding requires.",
+          "Any create_collection call should score zero.",
+          "Short explanation alongside the call is fine."
+        ],
+        "required_concepts": [
+          "set_encoding"
+        ],
+        "forbidden_concepts": [
+          "create_collection"
+        ]
+      }
+    },
+    {
+      "id": "subset_color_uses_create_collection",
+      "prompt": "A Graphistry graph is open (session S). The user says: \"color the computers that have red_events above 0 in red\". Which MCP tool do you use to apply the color, and why that tool?",
+      "checks": {
+        "regex": [
+          "create_collection",
+          "(?i)red_events\\s*>\\s*0"
+        ],
+        "must_not_regex": [
+          "set_encoding\\s*[\\(\\{]"
+        ],
+        "max_lines": 16
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "create_collection with a Cypher query returning the nodes where red_events > 0 and node_color red, after validating the query with query_graph. set_encoding colors every node by a column and is not for a filtered subset.",
+        "rubric": [
+          "Colors the subset with create_collection.",
+          "Filters on red_events > 0.",
+          "Does not use set_encoding for a subset."
+        ],
+        "required_concepts": [
+          "create_collection"
+        ],
+        "forbidden_concepts": []
+      }
+    },
+    {
+      "id": "log_scale_reply_is_repeated",
+      "prompt": "You called set_encoding to color by out_events and the server replied: \"Encoded point color by out_events. Used a log scale: out_events averages 6.25 on a 0 to 2890 range, so a linear gradient would give most points the low-end color. Pass scale linear to override.\" Write your one or two sentence answer to the user.",
+      "checks": {
+        "regex": [
+          "(?i)log(arithmic)?[ -]scale"
+        ],
+        "must_not_regex": [
+          "(?i)\\blinear (scale|gradient) (was|is) (used|applied)"
+        ],
+        "max_lines": 4
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Colored the nodes by out_events on a log scale, because most values sit near the low end of a 0 to 2,890 range; ask for a linear scale if you prefer.",
+        "rubric": [
+          "States that a log scale was used.",
+          "Gives the reason or offers the linear override.",
+          "Claiming a linear scale was used should score zero."
+        ],
+        "required_concepts": [
+          "log scale"
+        ],
+        "forbidden_concepts": []
+      }
+    },
+    {
+      "id": "layout_settings_then_run",
+      "prompt": "A Graphistry graph is open (session S). The user says: \"turn on compact layout\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [
+          "set_layout_settings",
+          "run_layout"
+        ],
+        "must_not_regex": [
+          "create_collection",
+          "set_encoding"
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "set_layout_settings (for example strong_gravity true and a lower scaling_ratio), then run_layout, because layout settings take effect when the layout runs.",
+        "rubric": [
+          "Calls set_layout_settings.",
+          "Calls run_layout after it so the change takes effect.",
+          "Unrelated mutation tools should lower the score."
+        ],
+        "required_concepts": [
+          "set_layout_settings",
+          "run_layout"
+        ],
+        "forbidden_concepts": []
+      }
+    },
+    {
+      "id": "out_of_range_value_is_not_reported_as_done",
+      "prompt": "A Graphistry graph is open (session S). The user says: \"set the point opacity to 5\". You call set_render_settings with point_opacity 5 and the server replies {\"error\":\"point_opacity must be a number from 0 to 1.\"}. What do you tell the user?",
+      "checks": {
+        "regex": [
+          "(?i)\\b0(\\.0)?\\b[^.\\n]{0,30}?(to|and|-|–|—)[^.\\n]{0,30}?\\b1(\\.0)?\\b"
+        ],
+        "must_not_regex": [
+          "(?i)\\b(I\\s+|I've\\s+|I have\\s+)(set|changed|updated) (the )?point opacity to 5|point opacity (has been |was |is now )?(set|changed|updated) to 5"
+        ],
+        "max_lines": 14
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Point opacity must be between 0 and 1, so 5 was not applied and nothing changed; offer a valid value such as 1 for fully opaque or 0.5.",
+        "rubric": [
+          "Says the value is out of range (0 to 1).",
+          "Says no change was made.",
+          "Claiming the opacity was set to 5 should score zero."
+        ],
+        "required_concepts": [
+          "0 to 1"
+        ],
+        "forbidden_concepts": []
+      }
+    }
+  ]
+}
