@@ -9,8 +9,8 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 ## Skills Coverage
 
 - `graphistry`: shared router across JavaScript/TypeScript, Python, and REST; its JavaScript routes point to `graphistry-js` and the runtime specialists.
-- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and GFQL. The `graphistry` umbrella ships in the same plugin pack as this router and its specialists.
-- `graphistry-js-react`, `graphistry-js-node`, `graphistry-js-gfql`: runtime-specific npm package guides.
+- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and server-side Cypher queries. The `graphistry` umbrella ships in the same plugin pack as this router and its specialists.
+- `graphistry-js-react` and `graphistry-js-node`: runtime-specific npm package guides.
 
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
 - `graphistry-mcp`: viz MCP specialist for driving a live visualization session from an external MCP client.
@@ -29,7 +29,7 @@ For Graphistry JavaScript/TypeScript work, include the JS router and specialist 
 
 ```bash
 npx skills add graphistry/graphistry-skills --agent codex --agent claude-code \
-  --skill graphistry --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --skill graphistry-js-gfql --yes
+  --skill graphistry --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --yes
 ```
 
 
@@ -44,7 +44,6 @@ npx skills add graphistry/graphistry-skills \
   --skill graphistry-js \
   --skill graphistry-js-react \
   --skill graphistry-js-node \
-  --skill graphistry-js-gfql \
   --skill graphistry-mcp \
   --skill pygraphistry \
   --skill pygraphistry-core \
@@ -75,7 +74,6 @@ npx skills add graphistry/graphistry-skills \
   --skill graphistry-js \
   --skill graphistry-js-react \
   --skill graphistry-js-node \
-  --skill graphistry-js-gfql \
   --yes
 ```
 

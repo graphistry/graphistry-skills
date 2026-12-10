@@ -25,15 +25,14 @@
     },
     {
       "name": "graphistry-js-pack",
-      "description": "Graphistry JavaScript and TypeScript integrations for browser embeds, React, Node uploads, and GFQL",
+      "description": "Graphistry JavaScript and TypeScript integrations for browser embeds, React, Node uploads, and server-side Cypher queries",
       "source": "./",
       "strict": false,
       "skills": [
         "./.agents/skills/graphistry",
         "./.agents/skills/graphistry-js",
         "./.agents/skills/graphistry-js-react",
-        "./.agents/skills/graphistry-js-node",
-        "./.agents/skills/graphistry-js-gfql"
+        "./.agents/skills/graphistry-js-node"
       ]
     }
   ]

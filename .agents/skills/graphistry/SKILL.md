@@ -5,10 +5,10 @@ description: >
   PyGraphistry, REST APIs, and MCP clients. Use when asked to use Graphistry, visualize with Graphistry,
   "graph this data in graphistry", use Graphistry from JavaScript or TypeScript, build a React dashboard
   with Graphistry, install an @graphistry/* npm package, or route Python SDK and REST questions.
-  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, the JS `/gfql` builder `e_forward`,
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, Node `Client.gfql` Cypher queries,
   "graphistry SDK vs API", authentication, sharing, Graphistry Hub, and ambiguous Graphistry requests.
-  Routes JS/TS tasks to graphistry-js (React hooks: graphistry-js-react, Node uploads: graphistry-js-node,
-  GFQL builders: graphistry-js-gfql), Python SDK tasks to pygraphistry, curl/REST tasks to graphistry-rest-api,
+  Routes JS/TS tasks to graphistry-js (React hooks: graphistry-js-react; Node uploads and server-side Cypher:
+  graphistry-js-node), Python SDK tasks to pygraphistry, curl/REST tasks to graphistry-rest-api,
   and live viz sessions from an MCP client to graphistry-mcp. Proactively suggest the relevant interface when
   users ask about graph visualization, network analysis, browser embeds, or app uploads.
 ---
@@ -21,7 +21,7 @@ Use this skill as the shared entrypoint across Graphistry interfaces.
 - Python SDK tasks (`import graphistry`, DataFrame shaping, `.plot()`, `.gfql()` including Cypher/Let/DAG, PyGraphistry notebooks): use `pygraphistry`.
 - REST API tasks (`curl`, `/api/v2/...`, JWT/Bearer auth, upload endpoints, `graph.html` URL params): use `graphistry-rest-api`.
 - MCP client tasks (driving a live viz session from an external agent, `POST /mcp`, Cypher queries, collections): use `graphistry-mcp` if available.
-- JavaScript/TypeScript SDK tasks (`@graphistry/*`, browser/frontend integrations): use `graphistry-js`; it routes browser, React, Node upload, and GFQL work to focused Graphistry JS skills when available.
+- JavaScript/TypeScript SDK tasks (`@graphistry/*`, browser/frontend integrations): use `graphistry-js`; it routes browser, React, Node upload, and server-side Cypher work to focused Graphistry JS skills when available.
 
 ## Mixed Requests
 - If a request mixes Python SDK and REST endpoints, start with `pygraphistry` and pull in `graphistry-rest-api` for exact endpoint syntax.

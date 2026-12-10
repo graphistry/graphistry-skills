@@ -2,10 +2,10 @@
 name: graphistry-js
 description: >
   Route Graphistry JavaScript and TypeScript work across browser embeds, React, Node.js,
-  npm packages, and GFQL. Use when asked to use @graphistry/* from JS/TS, install a
+  and npm packages. Use when asked to use @graphistry/* from JS/TS, install a
   Graphistry npm package, embed a graph in a browser, or build an application integration.
-  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, the JS `/gfql` builder `e_forward`,
-  and TypeScript Graphistry examples. Proactively suggest this skill when a user builds
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, Node client.gfql,
+  Cypher queries against uploaded datasets, and TypeScript Graphistry examples. Proactively suggest this skill when a user builds
   a JS/TS application that embeds or uploads Graphistry data.
 ---
 
@@ -16,7 +16,7 @@ Choose the package for the runtime and read the canonical package guide before w
 - Browser iframe interactions: [`@graphistry/client-api` guide](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api/README.md).
 - React embeds and hooks: use `graphistry-js-react` and its [guide](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api-react/README.md).
 - Trusted Node uploads: use `graphistry-js-node` and its [guide](https://github.com/graphistry/graphistry-js/blob/master/projects/node-api/README.md).
-- JavaScript GFQL builders: use `graphistry-js-gfql` and its [guide](https://github.com/graphistry/graphistry-js/blob/master/projects/js-upload-api/README.md).
+- Server-side Cypher queries against uploaded datasets: use `graphistry-js-node` and its [upload API guide](https://github.com/graphistry/graphistry-js/blob/master/projects/js-upload-api/README.md#server-side-cypher-queries).
 
 ## Security
 
