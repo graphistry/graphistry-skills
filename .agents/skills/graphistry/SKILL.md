@@ -18,7 +18,7 @@ Use this skill as the shared entrypoint across Graphistry interfaces.
 ## Route By Interface
 - Python SDK tasks (`import graphistry`, DataFrame shaping, `.plot()`, `.gfql()` including Cypher/Let/DAG, PyGraphistry notebooks): use `pygraphistry`.
 - REST API tasks (`curl`, `/api/v2/...`, JWT/Bearer auth, upload endpoints, `graph.html` URL params): use `graphistry-rest-api`.
-- JavaScript/TypeScript SDK tasks (`@graphistry/*`, browser/frontend integrations): use `graphistry-js` if available.
+- JavaScript/TypeScript SDK tasks (`@graphistry/*`, browser/frontend integrations): use `graphistry-js`; it routes browser, React, Node upload, and GFQL work to focused Graphistry JS skills when available.
 
 ## Mixed Requests
 - If a request mixes Python SDK and REST endpoints, start with `pygraphistry` and pull in `graphistry-rest-api` for exact endpoint syntax.
@@ -27,10 +27,13 @@ Use this skill as the shared entrypoint across Graphistry interfaces.
 
 ## Safety Rules
 - Use environment variables for credentials and secrets.
+- Never put Graphistry credentials in browser code, public build variables, HTML, URLs, or bundles. `Client` and `ClientPKey` are server-side upload clients.
 - Never put JWT tokens in URL query parameters.
 - Prefer documented endpoints; avoid invented helper endpoints.
 
 ## Canonical Docs
+- Graphistry JavaScript client overview: https://github.com/graphistry/graphistry-js/blob/master/README.md
+- Graphistry JavaScript secure architecture: https://github.com/graphistry/graphistry-js/blob/master/docs/SECURE_ARCHITECTURE.md
 - Graphistry Hub docs: https://hub.graphistry.com/docs/
 - PyGraphistry docs: https://pygraphistry.readthedocs.io/en/latest/
 - REST auth docs: https://hub.graphistry.com/docs/api/1/rest/auth/
