@@ -8,9 +8,10 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 
 ## Skills Coverage
 
-- `graphistry`: umbrella router across interfaces (SDK + REST; JS-ready routing path).
-- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and GFQL.
+- `graphistry`: shared router across JavaScript/TypeScript, Python, and REST; its JavaScript routes point to `graphistry-js` and the runtime specialists.
+- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and GFQL. The `graphistry` umbrella ships in the same plugin pack as this router and its specialists.
 - `graphistry-js-react`, `graphistry-js-node`, `graphistry-js-gfql`: runtime-specific npm package guides.
+
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
 - `pygraphistry`: Python SDK router.
 - `pygraphistry-core`: auth, shaping, and first plot workflows.
@@ -19,13 +20,15 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 - `pygraphistry-ai`: embedding, UMAP/DBSCAN, anomaly workflows.
 - `pygraphistry-connectors`: connector/integration workflows.
 
+The `graphistry` umbrella router ships in `graphistry-js-pack` with the JavaScript router and its specialists. It also routes Python and REST questions; install the matching `pygraphistry-*` and `graphistry-rest-api` specialists from the combined install example below when those interfaces are in scope.
+
 ## Install
 
 For Graphistry JavaScript/TypeScript work, include the JS router and specialist skills:
 
 ```bash
 npx skills add graphistry/graphistry-skills --agent codex --agent claude-code \
-  --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --skill graphistry-js-gfql --yes
+  --skill graphistry --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --skill graphistry-js-gfql --yes
 ```
 
 

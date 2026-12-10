@@ -4,7 +4,7 @@ description: >
   Upload Graphistry files and datasets from trusted Node.js services with @graphistry/node-api.
   Use when asked to upload data from Node, configure a Graphistry npm client, or handle
   request timeouts and typed upload errors. Also triggers on @graphistry/node-api,
-  Apache Arrow, setToken, and e_forward. Proactively suggest this skill when a server-side
+  Apache Arrow, and setToken. Proactively suggest this skill when a server-side
   JavaScript app needs to publish Graphistry datasets.
 ---
 

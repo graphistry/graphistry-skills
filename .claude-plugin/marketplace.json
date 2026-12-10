@@ -20,8 +20,7 @@
         "./.agents/skills/pygraphistry-gfql",
         "./.agents/skills/pygraphistry-visualization",
         "./.agents/skills/pygraphistry-ai",
-        "./.agents/skills/pygraphistry-connectors",
-        "./.agents/skills/graphistry"
+        "./.agents/skills/pygraphistry-connectors"
       ]
     },
     {
@@ -30,6 +29,7 @@
       "source": "./",
       "strict": false,
       "skills": [
+        "./.agents/skills/graphistry",
         "./.agents/skills/graphistry-js",
         "./.agents/skills/graphistry-js-react",
         "./.agents/skills/graphistry-js-node",

@@ -4,7 +4,7 @@ description: >
   Route Graphistry JavaScript and TypeScript work across browser embeds, React, Node.js,
   npm packages, and GFQL. Use when asked to use @graphistry/* from JS/TS, install a
   Graphistry npm package, embed a graph in a browser, or build an application integration.
-  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, e_forward,
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, the JS `/gfql` builder `e_forward`,
   and TypeScript Graphistry examples. Proactively suggest this skill when a user builds
   a JS/TS application that embeds or uploads Graphistry data.
 ---

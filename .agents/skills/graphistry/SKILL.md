@@ -5,7 +5,7 @@ description: >
   PyGraphistry, and REST APIs. Use when asked to use Graphistry, visualize with Graphistry,
   use Graphistry from JavaScript or TypeScript, build a React dashboard with Graphistry,
   install an @graphistry/* npm package, or route Python SDK and REST questions.
-  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, e_forward,
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, the JS `/gfql` builder `e_forward`,
   graphistry GFQL, authentication, sharing, and ambiguous Graphistry requests.
   Routes JS/TS tasks to graphistry-js, React hooks to graphistry-js-react, Node uploads to
   graphistry-js-node, and GFQL builders to graphistry-js-gfql; routes Python and REST to

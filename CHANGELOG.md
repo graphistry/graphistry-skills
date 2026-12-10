@@ -8,6 +8,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [Development]
 <!-- Do Not Erase This Section - Used for tracking unreleased changes -->
 
+### Changed
+- **JavaScript skills**: Clarified `/gfql` routing for JS `e_forward` prompts and grouped the umbrella router with the JavaScript skills plugin pack.
+
 ---
 
 ## [0.5.2 - 2026-07-26]
