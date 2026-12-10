@@ -13,6 +13,7 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 - `graphistry-js-react`, `graphistry-js-node`, `graphistry-js-gfql`: runtime-specific npm package guides.
 
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
+- `graphistry-mcp`: viz MCP specialist for driving a live visualization session from an external MCP client.
 - `pygraphistry`: Python SDK router.
 - `pygraphistry-core`: auth, shaping, and first plot workflows.
 - `pygraphistry-visualization`: bindings/encodings/layout/privacy/share patterns.
@@ -44,6 +45,7 @@ npx skills add graphistry/graphistry-skills \
   --skill graphistry-js-react \
   --skill graphistry-js-node \
   --skill graphistry-js-gfql \
+  --skill graphistry-mcp \
   --skill pygraphistry \
   --skill pygraphistry-core \
   --skill pygraphistry-gfql \
