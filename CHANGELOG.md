@@ -20,6 +20,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **Skills / graphistry-mcp**: Fix and retry a query error instead of stopping. The workflow now says to read an error, fix what it names, and call again, reporting after three failed attempts. Corrected `get_session_info` (lists columns, not every stored value).
 
 ### Added
+- **Skills / graphistry-js, graphistry-js-react, graphistry-js-node, graphistry-js-gfql**: New JavaScript/TypeScript skills: choosing between the browser embed, React `/hooks`, Node upload and GFQL builder packages, with the rule to keep Graphistry credentials out of browser code. The `graphistry` router sends JS/TS tasks to them.
 - **Evals / graphistry_mcp_cypher_eval_v1**: New 8-case journey from the #37 live eval: id lists through the node id column, the community containing a node, named node kinds in results, rankings and connections, igraph on a graph with a `Name` column, a number stored as text, and an ambiguous word.
 - **Skills / graphistry-mcp**: New skill for driving a live Graphistry visualization session from an MCP client. Covers connecting over Streamable HTTP, personal-key and JWT auth, the session-ownership model, the nine-tool surface, Cypher queries, and the query shapes that return `success: true` with empty or wrong results.
 - **Skills / graphistry**: Route MCP client tasks to `graphistry-mcp`.
