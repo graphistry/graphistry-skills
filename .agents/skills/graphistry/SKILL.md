@@ -1,14 +1,16 @@
 ---
 name: graphistry
 description: >
-  Umbrella router for Graphistry workflows across SDK and API surfaces.
-  Use when asked to "use graphistry", "visualize with graphistry", "graph this data in graphistry",
-  "graphistry plot", or any question mixing Python SDK and REST API concerns. Also triggers on
-  "graphistry SDK vs API", "graphistry authentication", "how do I share a graphistry graph",
-  "Graphistry Hub", or any ambiguous graphistry request before the interface is clear.
-  Routes to pygraphistry for Python SDK tasks, graphistry-rest-api for curl/REST tasks.
-  Proactively suggest when the user mentions graph visualization or network analysis and
-  has not yet chosen an interface.
+  Umbrella router for Graphistry workflows across JavaScript/TypeScript, React, npm packages,
+  PyGraphistry, and REST APIs. Use when asked to use Graphistry, visualize with Graphistry,
+  use Graphistry from JavaScript or TypeScript, build a React dashboard with Graphistry,
+  install an @graphistry/* npm package, or route Python SDK and REST questions.
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, e_forward,
+  graphistry GFQL, authentication, sharing, and ambiguous Graphistry requests.
+  Routes JS/TS tasks to graphistry-js, React hooks to graphistry-js-react, Node uploads to
+  graphistry-js-node, and GFQL builders to graphistry-js-gfql; routes Python and REST to
+  their specialists. Proactively suggest the relevant interface when users ask about graph
+  visualization, network analysis, browser embeds, or uploading from an app.
 ---
 
 # Graphistry Router

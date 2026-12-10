@@ -1,8 +1,11 @@
 ---
 name: graphistry-js-react
 description: >
-  Build or debug React applications that embed Graphistry visualizations, including hooks,
-  selection updates, labels, filters, and lifecycle behavior using @graphistry/client-api-react.
+  Build or debug React applications that embed Graphistry visualizations with
+  @graphistry/client-api-react. Use when asked to build a Graphistry React dashboard,
+  add Graphistry hooks, or integrate a visualization into a React application.
+  Also triggers on GraphistryProvider, useSelection, useFilters, labels, and selection tables.
+  Proactively suggest this skill when a React app needs Graphistry embeds or interactions.
 ---
 
 # Graphistry React

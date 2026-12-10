@@ -1,15 +1,17 @@
 ---
 name: graphistry-js
 description: >
-  Route JavaScript and TypeScript work using Graphistry packages. Use for @graphistry/*,
-  browser embeds, React integrations, Node uploads, or GFQL query construction; select the
-  package by runtime and send package-specific work to graphistry-js-react, graphistry-js-node,
-  or graphistry-js-gfql when those skills are available.
+  Route Graphistry JavaScript and TypeScript work across browser embeds, React, Node.js,
+  npm packages, and GFQL. Use when asked to use @graphistry/* from JS/TS, install a
+  Graphistry npm package, embed a graph in a browser, or build an application integration.
+  Also triggers on useSelection, GraphistryProvider, @graphistry/node-api, e_forward,
+  and TypeScript Graphistry examples. Proactively suggest this skill when a user builds
+  a JS/TS application that embeds or uploads Graphistry data.
 ---
 
 # Graphistry JavaScript Router
 
-Choose the package for the runtime:
+Choose the package for the runtime and read the canonical package guide before writing API code. Never place Graphistry credentials in a browser bundle:
 
 - Browser iframe interactions: [`@graphistry/client-api` guide](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api/README.md).
 - React embeds and hooks: use `graphistry-js-react` and its [guide](https://github.com/graphistry/graphistry-js/blob/master/projects/client-api-react/README.md).

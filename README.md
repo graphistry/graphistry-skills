@@ -9,6 +9,8 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 ## Skills Coverage
 
 - `graphistry`: umbrella router across interfaces (SDK + REST; JS-ready routing path).
+- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and GFQL.
+- `graphistry-js-react`, `graphistry-js-node`, `graphistry-js-gfql`: runtime-specific npm package guides.
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
 - `pygraphistry`: Python SDK router.
 - `pygraphistry-core`: auth, shaping, and first plot workflows.
@@ -19,6 +21,14 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 
 ## Install
 
+For Graphistry JavaScript/TypeScript work, include the JS router and specialist skills:
+
+```bash
+npx skills add graphistry/graphistry-skills --agent codex --agent claude-code \
+  --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --skill graphistry-js-gfql --yes
+```
+
+
 Recommended (mixed SDK + REST usage):
 
 ```bash
@@ -27,6 +37,10 @@ npx skills add graphistry/graphistry-skills \
   --agent claude-code \
   --skill graphistry \
   --skill graphistry-rest-api \
+  --skill graphistry-js \
+  --skill graphistry-js-react \
+  --skill graphistry-js-node \
+  --skill graphistry-js-gfql \
   --skill pygraphistry \
   --skill pygraphistry-core \
   --skill pygraphistry-gfql \
@@ -40,7 +54,7 @@ npx skills add graphistry/graphistry-skills \
 
 This repository intentionally includes two skill tiers:
 
-- User-facing published skills: `pygraphistry*` (the install snippet above lists these).
+- User-facing published skills: `graphistry*` routers/specialists and `pygraphistry*` guides (the install snippets above list the JS skills).
 - Internal maintainer skills live under `.agents/skills/internal/` (for example: `.agents/skills/internal/plan`, `.agents/skills/internal/eval-otel`, `.agents/skills/internal/benchmarks`) and are marked `metadata.internal: true`.
 
 Internal maintainer skills are kept in-repo for contributor workflows and are not part of the default end-user install set.
@@ -53,6 +67,10 @@ npx skills add graphistry/graphistry-skills \
   --agent claude-code \
   --skill graphistry \
   --skill graphistry-rest-api \
+  --skill graphistry-js \
+  --skill graphistry-js-react \
+  --skill graphistry-js-node \
+  --skill graphistry-js-gfql \
   --yes
 ```
 

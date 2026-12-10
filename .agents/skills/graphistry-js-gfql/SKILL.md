@@ -1,8 +1,10 @@
 ---
 name: graphistry-js-gfql
 description: >
-  Build, validate, or troubleshoot GFQL ASTs in JavaScript or TypeScript with the
-  @graphistry/js-upload-api/gfql package and its PyGraphistry-aligned wire format.
+  Build and validate Graphistry GFQL ASTs in JavaScript or TypeScript. Use when asked to
+  create GFQL queries in npm applications or construct typed query builders.
+  Also triggers on @graphistry/js-upload-api/gfql, e_forward, fromJSON, and GFQL wire format.
+  Proactively suggest this skill when a JS/TS workflow needs to construct Graphistry queries.
 ---
 
 # Graphistry JavaScript GFQL

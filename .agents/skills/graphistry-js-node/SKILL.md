@@ -1,8 +1,11 @@
 ---
 name: graphistry-js-node
 description: >
-  Upload Graphistry files or datasets from Node.js services with @graphistry/node-api,
-  including authentication, request timeout and abort controls, and typed error handling.
+  Upload Graphistry files and datasets from trusted Node.js services with @graphistry/node-api.
+  Use when asked to upload data from Node, configure a Graphistry npm client, or handle
+  request timeouts and typed upload errors. Also triggers on @graphistry/node-api,
+  Apache Arrow, setToken, and e_forward. Proactively suggest this skill when a server-side
+  JavaScript app needs to publish Graphistry datasets.
 ---
 
 # Graphistry Node.js
