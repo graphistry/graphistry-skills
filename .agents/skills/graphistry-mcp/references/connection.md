@@ -16,6 +16,7 @@ start returning `401` partway through a conversation the way a JWT does.
 |---|---|---|
 | Personal key `key_id:key` | `Authorization: Bearer <key_id>:<key>` or `PersonalKey <key_id>:<key>` | no |
 | Viewer JWT | `Authorization: Bearer <jwt>` | yes, about an hour |
+| OAuth access token (sign-in) | `Authorization: Bearer <access_token>` | yes, about an hour; the client refreshes it |
 
 Create a personal key on the Graphistry account page at `/users/personal/key/`. Both schemes are
 accepted for it because most MCP clients only expose a single "Bearer token" field.
@@ -50,6 +51,27 @@ Client config for MCP-aware tools:
   }
 }
 ```
+
+## OAuth sign-in
+
+A server whose admin turned it on supports OAuth 2.1 sign-in for MCP clients:
+
+- A `tools/call` without a valid credential returns `401` with
+  `WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`.
+  That document (RFC 9728) names the authorization server, whose metadata is at
+  `https://<host>/.well-known/oauth-authorization-server` (RFC 8414).
+- The flow is authorization code with PKCE `S256`. The admin gives out a public client ID; there is
+  no client secret. The user sees a consent page naming the client and the redirect host on every
+  sign-in.
+- Claude Code: `claude mcp add --transport http --client-id <client-id> graphistry https://<host>/mcp`,
+  then `/mcp` and Authenticate. A loopback redirect on any port works.
+- claude.ai custom connector: the server URL `https://<host>/mcp`, the client ID, and an empty
+  secret.
+- The access token goes on `Authorization: Bearer`. The refresh token is only for the token
+  endpoint: sent as `Bearer` it is refused like an expired token. Refresh tokens rotate on use and
+  stop working after 30 days unused; then the user signs in again.
+
+No `WWW-Authenticate` header on the `401` means the server has no OAuth sign-in: use a personal key.
 
 ## Session model
 

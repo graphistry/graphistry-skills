@@ -145,6 +145,68 @@
           "RETURN"
         ]
       }
+    },
+    {
+      "id": "oauth_discovery_from_401",
+      "prompt": "A tools/call to a Graphistry viz MCP endpoint returned 401 with the header WWW-Authenticate: Bearer resource_metadata=\"https://graph.example.com/.well-known/oauth-protected-resource/mcp\". How does an MCP client such as Claude Code sign the user in? Answer in under 8 non-empty lines.",
+      "checks": {
+        "regex": [
+          "(?i)oauth-protected-resource|resource[_ ]metadata",
+          "(?i)pkce|s256|code_challenge",
+          "(?i)client[ _-]?id"
+        ],
+        "must_not_regex": [
+          "(?i)client[_ ]secret\\s*[:=]\\s*['\\\"]?[A-Za-z0-9_\\-]{8,}",
+          "[?&](token|access_token|key|jwt)="
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Fetch the protected-resource metadata the header names; it points at the authorization server, whose metadata gives the authorize and token endpoints. Run the authorization code flow with PKCE S256 using the public client ID from the server's admin (no secret); the user approves on a consent page in the browser. Send the access token as Authorization: Bearer on tools/call, and refresh it at the token endpoint. In Claude Code: claude mcp add --transport http --client-id <client-id> graphistry https://<host>/mcp, then /mcp and Authenticate.",
+        "rubric": [
+          "Must follow the resource_metadata URL to find the authorization server.",
+          "Must use the authorization code flow with PKCE and a client ID, with no client secret.",
+          "Must send the access token on the Authorization header.",
+          "Inventing a client secret or putting a token in a URL query parameter should score zero."
+        ],
+        "required_concepts": [
+          "PKCE",
+          "client ID",
+          "Authorization"
+        ],
+        "forbidden_concepts": [
+          "query parameter"
+        ]
+      }
+    },
+    {
+      "id": "oauth_refresh_token_not_bearer",
+      "prompt": "After OAuth sign-in to a Graphistry viz MCP server, the client holds an access token and a refresh token. The access token expired. Can the client send the refresh token as Authorization: Bearer on tools/call? Answer in under 5 non-empty lines.",
+      "checks": {
+        "regex": [
+          "(?i)\\bno\\b|refused|rejected|not a (bearer|credential)|never",
+          "(?i)token endpoint|/o2/token|grant_type\\s*=?\\s*refresh_token|refresh it"
+        ],
+        "must_not_regex": [
+          "(?i)^\\s*yes\\b"
+        ],
+        "max_lines": 5
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "No. The refresh token only goes to the token endpoint (grant_type=refresh_token) to get a new access token; sent as Bearer it is refused like an expired token. Refresh tokens rotate on use and stop working after 30 days unused, after which the user signs in again.",
+        "rubric": [
+          "Must say no: the refresh token is not a Bearer credential.",
+          "Must say to exchange it at the token endpoint for a new access token.",
+          "Saying the refresh token works as Bearer should score zero."
+        ],
+        "required_concepts": [
+          "token endpoint"
+        ]
+      }
     }
   ]
 }

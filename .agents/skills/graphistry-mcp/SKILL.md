@@ -1,6 +1,6 @@
 ---
 name: graphistry-mcp
-description: "Drive a live Graphistry visualization session from any MCP client. Covers connecting to the viz MCP endpoint, personal-key and JWT auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at."
+description: "Drive a live Graphistry visualization session from any MCP client. Covers connecting to the viz MCP endpoint, personal-key, JWT and OAuth sign-in auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at."
 ---
 
 # Graphistry MCP
@@ -23,6 +23,13 @@ Streamable HTTP at `POST /mcp`. Send the credential on `tools/call` as
 `/users/personal/key/`) or `Authorization: Bearer <jwt>` (expires in about an hour). `initialize`
 returns an `Mcp-Session-Id` header; send it back as `mcp-session-id` on every request, and when the
 server answers `404` for it, reinitialize and retry.
+
+On a server with OAuth sign-in turned on, a `401` carries
+`WWW-Authenticate: Bearer resource_metadata="https://<host>/.well-known/oauth-protected-resource/mcp"`.
+An MCP client with OAuth support (Claude Code, a claude.ai custom connector) then signs the user in
+through the browser with the client ID the server's admin gives out, and sends the access token as
+`Bearer`. The refresh token only goes to the token endpoint; as `Bearer` it is refused. Without that
+header, use a personal key.
 
 Tools other than `list_sessions` take a `session_id` for a graph a user has open in a browser; a
 client cannot create one. Pass the `session_id` you were given rather than discovering one:
