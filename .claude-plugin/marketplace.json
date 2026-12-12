@@ -5,7 +5,7 @@
     "email": "support@graphistry.com"
   },
   "metadata": {
-    "description": "Official Graphistry PyGraphistry skills for code assistants",
+    "description": "Official Graphistry skills for JavaScript/TypeScript, PyGraphistry, and REST APIs",
     "version": "1.0.0"
   },
   "plugins": [
@@ -21,6 +21,18 @@
         "./.agents/skills/pygraphistry-visualization",
         "./.agents/skills/pygraphistry-ai",
         "./.agents/skills/pygraphistry-connectors"
+      ]
+    },
+    {
+      "name": "graphistry-js-pack",
+      "description": "Graphistry JavaScript and TypeScript integrations for browser embeds, React, Node uploads, and server-side Cypher queries",
+      "source": "./",
+      "strict": false,
+      "skills": [
+        "./.agents/skills/graphistry",
+        "./.agents/skills/graphistry-js",
+        "./.agents/skills/graphistry-js-react",
+        "./.agents/skills/graphistry-js-node"
       ]
     }
   ]

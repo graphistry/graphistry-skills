@@ -8,7 +8,10 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 
 ## Skills Coverage
 
-- `graphistry`: umbrella router across interfaces (SDK + REST; JS-ready routing path).
+- `graphistry`: shared router across JavaScript/TypeScript, Python, and REST; its JavaScript routes point to `graphistry-js` and the runtime specialists.
+- `graphistry-js`: JavaScript/TypeScript router for browser embeds, React, Node uploads, and server-side Cypher queries. The `graphistry` umbrella ships in the same plugin pack as this router and its specialists.
+- `graphistry-js-react` and `graphistry-js-node`: runtime-specific npm package guides.
+
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
 - `graphistry-mcp`: viz MCP specialist for driving a live visualization session from an external MCP client.
 - `pygraphistry`: Python SDK router.
@@ -18,7 +21,17 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 - `pygraphistry-ai`: embedding, UMAP/DBSCAN, anomaly workflows.
 - `pygraphistry-connectors`: connector/integration workflows.
 
+The `graphistry` umbrella router ships in `graphistry-js-pack` with the JavaScript router and its specialists. It also routes Python and REST questions; install the matching `pygraphistry-*` and `graphistry-rest-api` specialists from the combined install example below when those interfaces are in scope.
+
 ## Install
+
+For Graphistry JavaScript/TypeScript work, include the JS router and specialist skills:
+
+```bash
+npx skills add graphistry/graphistry-skills --agent codex --agent claude-code \
+  --skill graphistry --skill graphistry-js --skill graphistry-js-react --skill graphistry-js-node --yes
+```
+
 
 Recommended (mixed SDK + REST usage):
 
@@ -28,6 +41,9 @@ npx skills add graphistry/graphistry-skills \
   --agent claude-code \
   --skill graphistry \
   --skill graphistry-rest-api \
+  --skill graphistry-js \
+  --skill graphistry-js-react \
+  --skill graphistry-js-node \
   --skill graphistry-mcp \
   --skill pygraphistry \
   --skill pygraphistry-core \
@@ -42,7 +58,7 @@ npx skills add graphistry/graphistry-skills \
 
 This repository intentionally includes two skill tiers:
 
-- User-facing published skills: `pygraphistry*` (the install snippet above lists these).
+- User-facing published skills: `graphistry*` routers/specialists and `pygraphistry*` guides (the install snippets above list the JS skills).
 - Internal maintainer skills live under `.agents/skills/internal/` (for example: `.agents/skills/internal/plan`, `.agents/skills/internal/eval-otel`, `.agents/skills/internal/benchmarks`) and are marked `metadata.internal: true`.
 
 Internal maintainer skills are kept in-repo for contributor workflows and are not part of the default end-user install set.
@@ -55,6 +71,9 @@ npx skills add graphistry/graphistry-skills \
   --agent claude-code \
   --skill graphistry \
   --skill graphistry-rest-api \
+  --skill graphistry-js \
+  --skill graphistry-js-react \
+  --skill graphistry-js-node \
   --yes
 ```
 
