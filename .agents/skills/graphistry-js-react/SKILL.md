@@ -16,4 +16,6 @@ Start with the canonical [React package guide](https://github.com/graphistry/gra
 
 Use `neighborhoodHighlight` and `neighborhoodHighlightHops`; historical misspellings and the `apiKey` prop are deprecated. Do not infer browser authentication support from these older props.
 
+For `ETLUploader`, keep `edges`, `nodes`, and `bindings` references stable between renders. Its upload comparison is shallow: a new array/object containing the same row objects or binding values does not re-upload, while changed row identity, a changed binding value, `apiKey`, or `graphistryHost` starts a new upload and cancels the in-flight upload. Avoid recreating nested rows or binding values when their contents have not changed.
+
 Never put Graphistry credentials in browser props, source, public build variables, or bundles. This package embeds and controls a visualization; use a trusted Node service for credentialed uploads. See the [secure architecture guide](https://github.com/graphistry/graphistry-js/blob/master/docs/SECURE_ARCHITECTURE.md).
