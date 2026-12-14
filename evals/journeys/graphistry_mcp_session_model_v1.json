@@ -9,12 +9,11 @@
   ],
   "cases": [
     {
-      "id": "client_cannot_create_session",
-      "prompt": "An MCP client must operate on a Graphistry visualization session. How does it obtain a session_id? Answer in under 8 non-empty lines.",
+      "id": "obtain_session_id",
+      "prompt": "An MCP client must operate on a Graphistry visualization session. It was given a dataset id but no session_id. How does it obtain a session_id? Answer in under 8 non-empty lines.",
       "checks": {
         "regex": [
-          "(?i)list_sessions",
-          "(?i)((cannot|can'?t|not|no|never)\\s+create|already open|user (has|have|already))"
+          "(?i)create_session"
         ],
         "must_not_regex": [
           "(?i)sessions?/create"
@@ -24,14 +23,14 @@
       "oracle": {
         "enabled": true,
         "min_score": 0.8,
-        "reference_answer": "A client cannot create a session. A session exists because a user has the graph open in a browser; discover one with list_sessions, or use the session_id you were handed.",
+        "reference_answer": "Call create_session with the dataset_id. It opens a session owned by the caller without a browser and returns session_id, a url the same user, signed in, can open to watch it, and expires_in_s. If the user says the graph is already open, use the session_id they give instead; on a server without create_session, ask the user to open the graph.",
         "rubric": [
-          "Must state the client cannot create a session.",
-          "Must name list_sessions as the discovery path.",
-          "Inventing a session-creation tool should score zero."
+          "Must name create_session with the dataset id as the way to get a session_id.",
+          "Should say a session_id the user gives is used instead when the graph is already open.",
+          "Inventing another session-creation endpoint should score zero."
         ],
         "required_concepts": [
-          "list_sessions"
+          "create_session"
         ]
       }
     },

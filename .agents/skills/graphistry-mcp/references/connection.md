@@ -53,23 +53,34 @@ Client config for MCP-aware tools:
 
 ## Session model
 
-Tools other than `list_sessions` require a `session_id` identifying a live viz session.
+Tools other than `list_sessions` and `create_session` require a `session_id` identifying a live viz session.
 
-- **A client cannot create a session.** A session exists because a user has the graph open in a
-  browser. Discover one with `list_sessions`.
+- **Where a session comes from.** Usually a user has the graph open in a browser; discover it with
+  `list_sessions`, which also lists sessions you created, so do not pick an unknown id from it for a
+  dataset nobody has open. Given only a dataset id, `create_session` opens one without a browser, owned by
+  the caller. It returns `session_id`, a `url` path that the same user, signed in on the same host,
+  can open to watch the graph and its collections, and `expires_in_s`, after which the session
+  closes unless that person is still viewing it. `expires_in_s` is shorter when the caller's token
+  expires sooner. Reuse the `session_id` rather than opening one per question: by default at most 3
+  can be open per user. The cap error lists your open sessions on any dataset; reuse one only if its
+  `get_session_info` `Dataset:` line matches your dataset id, ignoring hyphens. A dataset the caller cannot read is
+  refused. A server without `create_session` in
+  `tools/list` cannot open one; ask the user to open the graph.
 - **Pass the session you were given.** `list_sessions` returns bare ids with nothing to tell them
   apart, so when a user has two graphs open an agent that discovers one instead of using the one it
   was handed will silently answer about the wrong graph. A client that knows which graph is on
   screen should supply `session_id` rather than discover it.
-- **Only the owner may mutate.** The credential's user must be the user whose browser holds that
+- **Only the owner may mutate.** The credential's user must be the user who opened or created that
   session, or the collection tools return
   `403 Forbidden: only the session owner may modify this session`. Reads may still succeed for a
   non-owner who has access to the underlying dataset; without it they return
   `403 Forbidden: caller cannot access this session`. `list_sessions` shows only the caller's own
   sessions, so a shared service account will not see an end user's session.
-- **A closed tab means no session.** With no live owner the call returns
-  `410 Session owner unavailable`. A `410` can also mean the owner lookup itself failed, so retry
-  once before concluding the graph is gone.
+- **No live owner means no session.** When the owner's tab closes, or a session from
+  `create_session` passes `expires_in_s`, the call returns `410 Session owner unavailable`. A `410`
+  can also mean the owner lookup itself failed, so retry once before concluding the graph is gone;
+  for a session you created, call `create_session` again, recreate its collections, and give the
+  user the new `url` on the server's host.
 - **`list_sessions` can return `[]` while your session is alive.** It sees only the sessions owned
   by the server process that happened to receive the request. Emptiness is not evidence of no
   session — another reason to pass the `session_id` you were given.

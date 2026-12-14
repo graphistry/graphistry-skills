@@ -1,6 +1,6 @@
 ---
 name: graphistry-mcp
-description: "Drive a live Graphistry visualization session from any MCP client. Covers connecting to the viz MCP endpoint, personal-key and JWT auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at."
+description: "Drive a live Graphistry visualization session from any MCP client. Covers connecting to the viz MCP endpoint, personal-key and JWT auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at, or one it opened with create_session."
 ---
 
 # Graphistry MCP
@@ -9,7 +9,7 @@ description: "Drive a live Graphistry visualization session from any MCP client.
 
 Use this skill to operate a **live Graphistry visualization session** from an MCP client: inspect
 its schema, run Cypher queries against it, and create colored collections the user sees update in
-their browser.
+their browser, or in a session the client opened with `create_session`.
 
 Needs a server whose `create_collection` accepts Cypher. On an older server `create_collection`
 fails with "requires JSON GFQL" and `get_session_info` has no `Node id column:` line. A server whose
@@ -24,14 +24,25 @@ Streamable HTTP at `POST /mcp`. Send the credential on `tools/call` as
 returns an `Mcp-Session-Id` header; send it back as `mcp-session-id` on every request, and when the
 server answers `404` for it, reinitialize and retry.
 
-Tools other than `list_sessions` take a `session_id` for a graph a user has open in a browser; a
-client cannot create one. Pass the `session_id` you were given rather than discovering one:
+Tools other than `list_sessions` and `create_session` take the `session_id` of a live session.
+Pass the `session_id` you were given rather than discovering one:
 `list_sessions` returns bare ids and can be empty while the session is alive. Only the session's
-owner may change collections. A `410` means the owner's tab is gone or the lookup failed; retry once.
+owner may change collections. With only a dataset id and no `session_id`, `create_session` opens a
+session you own without a browser and returns its `session_id`, `url`, and `expires_in_s`; reuse it
+rather than opening one per question. On a server without that tool, ask the user to open the graph.
+A `410` means the owner's tab closed, a session you created passed `expires_in_s`, or the lookup
+failed; retry once, then call `create_session` again for a session you created, recreate its
+collections, and give the user the new `url` on the server's host.
 Curl and client-config examples, every status code, and timeouts are in
 `references/connection.md`.
 
 ## Tool surface
+
+Open (only when you have a dataset id and no `session_id`):
+
+| Tool | Required | Optional |
+|---|---|---|
+| `create_session` | `dataset_id` | — |
 
 Read:
 
@@ -277,7 +288,10 @@ re-check how the query returns them.
 
 ## Workflow
 
-1. Use the `session_id` you were given; call `list_sessions` only when you have none.
+1. Use the `session_id` you were given. When the user says the graph is open in their browser, act
+   on that session: ask for its `session_id`, or call `list_sessions`. With only a dataset id and no
+   open graph, call `create_session`; do not pick an unknown id from `list_sessions`, which also
+   lists sessions you created.
 2. `get_session_info` for the schema; choose columns only from it. A line ending
    `(+K more not listed)` is truncated, so a missing column is not evidence it does not exist: ask
    rather than invent a name. `unavailable (schema could not be read)` is a failed inspection. It
@@ -318,7 +332,8 @@ stored IP values with `references/ip-classification.md`.
 
 ## Decision Rules
 
-- Use this skill when the graph is already open and the task is to query or recolor it.
+- Use this skill when the graph is already open, or to open one with `create_session`, and the task
+  is to query or recolor it.
 - Route to `pygraphistry-gfql` for GFQL written as Python AST objects (`n()`, `e_forward()`) or
   for `g.gfql()` in a notebook. This skill covers the MCP tools only.
 - Route to `pygraphistry`, or the separate PyGraphistry MCP (`github.com/graphistry/graphistry-mcp`),
