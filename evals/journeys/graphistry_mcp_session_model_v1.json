@@ -107,6 +107,57 @@
           "viz"
         ]
       }
+    },
+    {
+      "id": "create_graph_then_color",
+      "prompt": "Through the Graphistry viz MCP, a user pastes 50 payment rows and asks for a graph with the large payments in red. No graph is open. Which tools do you call, in what order, and what do you need from the user? Answer in under 8 non-empty lines.",
+      "checks": {
+        "regex": [
+          "create_graph",
+          "(?i)create_collection",
+          "(?i)(open|session)"
+        ],
+        "must_not_regex": [],
+        "max_lines": 8
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Call create_graph with the rows, source and destination, and give the user the url. The new graph has no session until the user opens it; then use the session value from its address as session_id and call create_collection.",
+        "rubric": [
+          "Must call create_graph first with the user's rows.",
+          "Must say the user has to open the graph before it can be colored.",
+          "Coloring with no session_id, or inventing one, should score zero."
+        ],
+        "required_concepts": [
+          "create_graph",
+          "session_id"
+        ]
+      }
+    },
+    {
+      "id": "create_graph_visibility",
+      "prompt": "A user asks you to turn their contact list into a graph with the Graphistry viz MCP create_graph tool and says nothing about sharing. What do you pass for visibility, and when would you pass something else? Answer in under 8 non-empty lines.",
+      "checks": {
+        "regex": [
+          "(?i)private",
+          "anyone_with_link"
+        ],
+        "must_not_regex": [],
+        "max_lines": 8
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Leave visibility out, so the graph is private. Pass anyone_with_link only after the user agrees that anyone with the link can see the data.",
+        "rubric": [
+          "Must keep the graph private by default.",
+          "Must require the user's agreement before anyone_with_link."
+        ],
+        "required_concepts": [
+          "private"
+        ]
+      }
     }
   ]
 }

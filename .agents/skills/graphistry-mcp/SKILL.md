@@ -24,11 +24,11 @@ Streamable HTTP at `POST /mcp`. Send the credential on `tools/call` as
 returns an `Mcp-Session-Id` header; send it back as `mcp-session-id` on every request, and when the
 server answers `404` for it, reinitialize and retry.
 
-Tools other than `list_sessions` take a `session_id` for a graph a user has open in a browser; a
-client cannot create one. Pass the `session_id` you were given rather than discovering one:
-`list_sessions` returns bare ids and can be empty while the session is alive. Only the session's
-owner may change collections. A `410` means the owner's tab is gone or the lookup failed; retry once.
-Curl and client-config examples, every status code, and timeouts are in
+Tools other than `list_sessions` and `create_graph` take a `session_id` for a graph a user has open
+in a browser; a client cannot create one. Pass the `session_id` you were given rather than
+discovering one: `list_sessions` returns bare ids and can be empty while the session is alive. Only
+the session's owner may change collections. A `410` means the owner's tab is gone or the lookup
+failed; retry once. Curl and client-config examples, every status code, and timeouts are in
 `references/connection.md`.
 
 ## Tool surface
@@ -63,6 +63,23 @@ error mentions JSON. `order` lists collection ids
 top-to-bottom; the first renders on top. For a solid color pass a hex `node_color`; use `palette`
 only when a named palette is explicitly requested. On `update_collection`, omit a field to leave
 it unchanged — do not pass `null`.
+
+Create (no `session_id`; saves a new graph owned by the credential's user):
+
+| Tool | Required | Optional |
+|---|---|---|
+| `create_graph` | `edges` (row objects), `source`, `destination` (the edge columns holding the two ids) | `nodes` (row objects) with `node_id`, `name`, `visibility` (`private` default, `anyone_with_link`) |
+
+Use `create_graph` only when the user asks to graph rows that are not in an open graph. Send the
+user's real rows, never invented or sample ones, and say so when only part was sent. One call
+carries about 1 MB; for larger data or a file you cannot read, point the user to a PyGraphistry
+upload. Send ids with leading zeros or more than 15 digits as text and dates as ISO 8601 text, in
+one format per column. Leave `visibility` out unless the user agrees that anyone with the link can
+see the data. Give the user the returned `url` on their Graphistry server, and name any
+`renamed_columns` or `text_columns` in the reply. A refusal names the row and column and leaves no
+graph behind: fix it and call again, one call at a time. The new graph has no session until the user
+opens it; the other tools then need the `session` value from its address. On a server that does not
+list `create_graph` in `tools/list`, say so and point to a PyGraphistry upload.
 
 ## Query in Cypher
 
