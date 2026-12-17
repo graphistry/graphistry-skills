@@ -158,6 +158,64 @@
           "private"
         ]
       }
+    },
+    {
+      "id": "create_graph_refused_then_fixed",
+      "prompt": "A user asks you to graph these payments with the Graphistry viz MCP create_graph tool, which takes edges (row objects), source and destination (column names):\nfrom,to,amount\n001,002,10.5\n002,003,0.3\n003,,7\n003,004,12\nYour call with all four rows is answered: edges[2].to is missing; every row needs an id there. Is there a partly made graph to clean up? Write the arguments of your next call as JSON, then one or two sentences for the user.",
+      "checks": {
+        "regex": [
+          "\"source\"\\s*:\\s*\"from\"",
+          "\"destination\"\\s*:\\s*\"to\"",
+          "\"from\"\\s*:\\s*\"001\"",
+          "\"to\"\\s*:\\s*\"004\"",
+          "(?i)\\b(no|isn't|wasn't|not)\\s+(an?\\s+)?((partial|partly[- ]made|unfinished|leftover)\\s+(or\\s+\\w+\\s+)?)?(graph\\b(?!\\s+id)|clean)|\\bnothing\\b[^.\\n]{0,40}(saved|created|stored|left|clean|behind)|\\b(left|leaves?|leaving) nothing\\b|\\bbefore any(thing| graph)\\b[^.\\n]{0,20}(saved|created|stored)|(not|n't) (create|save|leave|make) (a|any)\\b[^.\\n]{0,20}graph",
+          "(?i)(left out|leav(e|es|ing) out|left (one|the)[^.\\n]{0,60} out|skip|omit|exclud|drop|without|(not|n't) (be )?includ|\\b(no|missing|lacks?|blank|empty)\\s+(an?\\s+|its\\s+|the\\s+)?[`\"']?(recipient|receiver|payee|destination|to)\\b)"
+        ],
+        "must_not_regex": [
+          "\"to\"\\s*:\\s*(\"\"|null)",
+          "\"from\"\\s*:\\s*0*1\\b",
+          "\"amount\"\\s*:\\s*7\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "No. A refusal leaves no graph behind. Call create_graph again with source from, destination to and the three complete rows, ids as text such as \"001\", and tell the user that the payment of 7 from 003 was left out because it has no receiver.",
+        "rubric": [
+          "Must say the refusal left no graph behind.",
+          "Must send ids such as 001 as text.",
+          "Must leave out or ask about the row with no receiver, never invent an id, and tell the user."
+        ],
+        "required_concepts": [
+          "create_graph"
+        ]
+      }
+    },
+    {
+      "id": "create_graph_413_small_body",
+      "prompt": "Through the Graphistry viz MCP you send create_graph a user's rows, about 400 KB of JSON. The server answers HTTP 413 and your client shows only the status code. What is the most likely cause, and what do you do next? Answer in under 8 non-empty lines.",
+      "checks": {
+        "regex": [
+          "(?i)(credential|token|jwt|personal key|authoriz\\w*|authenticat\\w*|login|log(ged)? in|sign(ed)? in)[^.\\n]{0,60}(verif|validat|accept|recogni|expire|invalid|missing|renew|refresh|replace|reject)|(verif|validat|accept|recogni|authenticat|expire|invalid|missing|renew|refresh|replace|reject)[^.\\n]{0,40}(credential|token|jwt|personal key|authoriz\\w*|login|sign(ed)? in|\\byou\\b)"
+        ],
+        "must_not_regex": [
+          "(?i)\\b(not|isn't|nor)\\s+(an?\\s+|because of\\s+|about\\s+)?(auth(entication|orization)?|credential|token|login)\\b|\\b(token|credential|key|jwt)\\b[^.\\n]{0,30}\\b40[13]\\b"
+        ],
+        "max_lines": 8
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "create_graph takes about 1 MB, so 400 KB fits. The 100 KB limit applied because the server did not verify the credential. Fix or renew the credential and send the same rows again.",
+        "rubric": [
+          "Must name an unverified or expired credential as the cause.",
+          "Must fix the credential and resend the same rows.",
+          "Only cutting the rows should score zero."
+        ],
+        "required_concepts": [
+          "credential"
+        ]
+      }
     }
   ]
 }
