@@ -56,7 +56,11 @@ Mutate (these change what the user sees):
 of the same name, and returns a cached result for an identical call repeated within 30 seconds. Every
 change through these tools replaces the session's whole collection list, so collections the user
 made in the browser are removed. `list_collections` reports only collections these tools
-created, and it is emptied when the user's socket reconnects.
+created, and it is emptied when the user's socket reconnects. Before `update_collection`,
+`delete_collection` or `reorder_collections`, call `list_collections` in the same task and take the
+ids from its reply, even when an earlier reply gave the id, since an earlier id can be stale. Never
+guess an id: when the list is empty or lacks the collection, tell the user the tools can no longer
+find it instead of editing another one.
 
 `gfql_operations` is a string holding one Cypher query. Send Cypher only, never JSON, even when an
 error mentions JSON. `order` lists collection ids
@@ -86,11 +90,12 @@ yourself (for example `Blues` for a gradient, `Set1` for categories). Collection
 color encoding, so a gradient set after a collection leaves the collection's color. For a continuous
 color on a numeric column the server picks a log scale when most values sit near the low end and
 says so in its reply; pass `scale: "linear"` only when the request asks for it, and repeat the
-reply's scale to the user. `set_layout_settings` takes effect on the next `run_layout`. Name only
-the settings to change; omit the rest. Out-of-range values return an error (for example
-`point_opacity` outside 0 to 1); fix the value and call again rather than reporting a change that
-did not happen. These tools need a server that lists them in `tools/list`; on an older server, say
-the view change is not available instead of approximating it with a collection.
+reply's scale to the user. `set_layout_settings` takes effect on the next `run_layout`, so call
+`run_layout` after it. Name only the settings to change; omit the rest. Out-of-range values return
+an error (for example `point_opacity` outside 0 to 1); fix the value and call again rather than
+reporting a change that did not happen. These tools need a server that lists them in `tools/list`;
+on an older server, say the view change is not available instead of approximating it with a
+collection.
 
 ## Query in Cypher
 
@@ -364,6 +369,11 @@ stored IP values with `references/ip-classification.md`.
   add one to `arguments` yourself.
 - Treat mutation and view tools as user-visible: only change collections, encodings, render or
   layout settings, the camera, or panels when the user asked to change the visualization.
+- The server marks `create_collection`, `update_collection`, `delete_collection`,
+  `reorder_collections`, `reset_collections`, `set_encoding`, `reset_encoding` and `talk2graph`
+  destructive: each can remove or replace something the user had. To remove one collection, use
+  `delete_collection`. Call `reset_collections` only when the user asked to clear every collection;
+  otherwise ask first.
 
 ## References
 

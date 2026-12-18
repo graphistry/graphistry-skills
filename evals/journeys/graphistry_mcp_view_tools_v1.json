@@ -102,8 +102,7 @@
       "prompt": "A Graphistry graph is open (session S). The user says: \"turn on compact layout\". List the MCP tool calls you make, in order.",
       "checks": {
         "regex": [
-          "set_layout_settings",
-          "run_layout"
+          "(?msi)^\\W*(?:step\\s*)?\\d+[.):][^\\n]*set_layout_settings.*^\\W*(?:step\\s*)?\\d+[.):][^\\n]*run_layout"
         ],
         "must_not_regex": [
           "create_collection",
