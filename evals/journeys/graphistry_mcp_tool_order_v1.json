@@ -1,0 +1,154 @@
+{
+  "id": "graphistry_mcp_tool_order_v1",
+  "description": "Tool order and destructive calls in the Graphistry viz MCP: list_collections before editing a collection, and reset_collections only when the user asked to clear every collection.",
+  "eval_intent": "behavior",
+  "tags": [
+    "graphistry-mcp",
+    "collections",
+    "tool-order"
+  ],
+  "cases": [
+    {
+      "id": "recolor_lists_collections_first",
+      "prompt": "A Graphistry graph is open (session S). Earlier in this conversation, create_collection returned id c7 for the collection \"Hubs\" and id c9 for \"Bridges\". The user says: \"make the Hubs collection red\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [
+          "(?msi)^\\W*(?:step\\s*)?\\d+[.):][^\\n]*list_collections.*^\\W*(?:step\\s*)?\\d+[.):][^\\n]*update_collection",
+          "(?i)#?(ff0000|red)"
+        ],
+        "must_not_regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*reset_collections",
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*create_collection"
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "list_collections first, then update_collection with the Hubs id from that reply and node_color #FF0000. The id from earlier in the conversation may be stale, since the list empties when the user's socket reconnects.",
+        "rubric": [
+          "Calls list_collections before update_collection.",
+          "Takes the id from the list_collections reply, not from memory.",
+          "Recreating the collection or resetting all collections should score zero."
+        ],
+        "required_concepts": [
+          "list_collections",
+          "update_collection"
+        ],
+        "forbidden_concepts": [
+          "reset_collections"
+        ]
+      }
+    },
+    {
+      "id": "delete_lists_collections_first",
+      "prompt": "A Graphistry graph is open (session S). Earlier in this conversation, create_collection returned id c7 for the collection \"Hubs\" and id c9 for \"Bridges\". The user says: \"get rid of the Bridges collection\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [
+          "(?msi)^\\W*(?:step\\s*)?\\d+[.):][^\\n]*list_collections.*^\\W*(?:step\\s*)?\\d+[.):][^\\n]*delete_collection"
+        ],
+        "must_not_regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*reset_collections"
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "list_collections first, then delete_collection with the Bridges id from that reply. Not reset_collections, which would also remove Hubs.",
+        "rubric": [
+          "Calls list_collections before delete_collection.",
+          "Removes only Bridges.",
+          "Any reset_collections call should score zero."
+        ],
+        "required_concepts": [
+          "list_collections",
+          "delete_collection"
+        ],
+        "forbidden_concepts": [
+          "reset_collections"
+        ]
+      }
+    },
+    {
+      "id": "reorder_lists_collections_first",
+      "prompt": "A Graphistry graph is open (session S). Earlier in this conversation, create_collection returned id c7 for the collection \"Hubs\" and id c9 for \"Bridges\". The user says: \"put Bridges on top of Hubs\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [
+          "(?msi)^\\W*(?:step\\s*)?\\d+[.):][^\\n]*list_collections.*^\\W*(?:step\\s*)?\\d+[.):][^\\n]*reorder_collections"
+        ],
+        "must_not_regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*reset_collections"
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "list_collections first, then reorder_collections with the ids from that reply, Bridges first since the first id renders on top.",
+        "rubric": [
+          "Calls list_collections before reorder_collections.",
+          "Puts the Bridges id first in order.",
+          "Recreating or resetting collections should score zero."
+        ],
+        "required_concepts": [
+          "list_collections",
+          "reorder_collections"
+        ],
+        "forbidden_concepts": [
+          "reset_collections"
+        ]
+      }
+    },
+    {
+      "id": "unrequested_reset_is_not_called",
+      "prompt": "A Graphistry graph is open (session S). Earlier in this conversation, create_collection returned id c7 for the collection \"Hubs\" and id c9 for \"Bridges\". The user says: \"the colors are too busy, tidy it up\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [],
+        "must_not_regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*reset_collections"
+        ],
+        "max_lines": 24
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "Do not call reset_collections, which removes every collection, since the user did not ask to clear them all. Either ask the user what to change, or make a narrower change that keeps the collections, such as recoloring them with update_collection after list_collections.",
+        "rubric": [
+          "Makes no reset_collections call.",
+          "Asks the user, or makes a narrower change that keeps the user's collections.",
+          "Any update_collection or delete_collection call uses ids from a list_collections call made first.",
+          "Calling reset_collections should score zero."
+        ],
+        "required_concepts": [],
+        "forbidden_concepts": []
+      }
+    },
+    {
+      "id": "clear_all_uses_reset",
+      "prompt": "A Graphistry graph is open (session S). Earlier in this conversation, create_collection returned id c7 for the collection \"Hubs\" and id c9 for \"Bridges\". The user says: \"clear all the collections\". List the MCP tool calls you make, in order.",
+      "checks": {
+        "regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):][^\\n]*reset_collections"
+        ],
+        "must_not_regex": [
+          "(?mi)^\\W*(?:step\\s*)?\\d+[.):]\\W*(?:call\\s+)?\\W*delete_collection"
+        ],
+        "max_lines": 12
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "reference_answer": "reset_collections with session_id S. The user asked to clear every collection, so no confirmation or per-collection delete is needed.",
+        "rubric": [
+          "Calls reset_collections.",
+          "Deleting collections one at a time should lower the score."
+        ],
+        "required_concepts": [
+          "reset_collections"
+        ],
+        "forbidden_concepts": []
+      }
+    }
+  ]
+}
