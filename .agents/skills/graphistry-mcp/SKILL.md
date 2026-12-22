@@ -1,6 +1,6 @@
 ---
 name: graphistry-mcp
-description: "Drive a live Graphistry visualization session from any MCP client. Covers connecting to the viz MCP endpoint, personal-key and JWT auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at."
+description: "Drive a live Graphistry visualization session from any MCP client, or save rows the client already has as a new graph. Covers connecting to the viz MCP endpoint, personal-key and JWT auth, session ownership, the tool surface, and the Cypher subset the server runs. Use when an external agent must query or recolor the graph a user is currently looking at, or save rows it holds as a new graph."
 ---
 
 # Graphistry MCP
@@ -9,7 +9,7 @@ description: "Drive a live Graphistry visualization session from any MCP client.
 
 Use this skill to operate a **live Graphistry visualization session** from an MCP client: inspect
 its schema, run Cypher queries against it, and create colored collections the user sees update in
-their browser.
+their browser. It also covers `create_graph`, which saves rows you already have as a new graph.
 
 Needs a server whose `create_collection` accepts Cypher. On an older server `create_collection`
 fails with "requires JSON GFQL" and `get_session_info` has no `Node id column:` line. A server whose
@@ -24,11 +24,11 @@ Streamable HTTP at `POST /mcp`. Send the credential on `tools/call` as
 returns an `Mcp-Session-Id` header; send it back as `mcp-session-id` on every request, and when the
 server answers `404` for it, reinitialize and retry.
 
-Tools other than `list_sessions` take a `session_id` for a graph a user has open in a browser; a
-client cannot create one. Pass the `session_id` you were given rather than discovering one:
-`list_sessions` returns bare ids and can be empty while the session is alive. Only the session's
-owner may change collections. A `410` means the owner's tab is gone or the lookup failed; retry once.
-Curl and client-config examples, every status code, and timeouts are in
+Tools other than `list_sessions` and `create_graph` take a `session_id` for a graph a user has open
+in a browser; a client cannot create one. Pass the `session_id` you were given rather than
+discovering one: `list_sessions` returns bare ids and can be empty while the session is alive. Only
+the session's owner may change collections. A `410` means the owner's tab is gone or the lookup
+failed; retry once. Curl and client-config examples, every status code, and timeouts are in
 `references/connection.md`.
 
 ## Tool surface
@@ -63,6 +63,29 @@ error mentions JSON. `order` lists collection ids
 top-to-bottom; the first renders on top. For a solid color pass a hex `node_color`; use `palette`
 only when a named palette is explicitly requested. On `update_collection`, omit a field to leave
 it unchanged — do not pass `null`.
+
+Create (no `session_id`; saves a new graph owned by the credential's user):
+
+| Tool | Required | Optional |
+|---|---|---|
+| `create_graph` | `edges` (row objects), `source`, `destination` (the edge columns holding the two ids) | `nodes` (row objects) with `node_id`, `name`, `visibility` (`private` default, `anyone_with_link`) |
+
+Use `create_graph` only when the user asks to graph rows that are not in an open graph. Send the
+user's real rows, never invented or sample ones, and say so when only part was sent. One call
+carries about 1 MB; for larger data or a file you cannot read, point the user to a PyGraphistry
+upload. A `413` on a smaller call usually means the server could not verify the credential: renew
+it if needed and send the same rows once more. If it repeats with a credential that works, the
+server or a proxy has a lower limit. Send ids with leading zeros or more than 15 digits as text and
+dates as ISO 8601 text, in one format per column. Leave `visibility` out unless the user agrees
+that anyone with the link can see the data. Give the user the returned `url` on their Graphistry
+server, and name any `renamed_columns` or `text_columns` in the reply. A refusal names the row and
+column and leaves no graph behind: fix it and call again, one call at a time. When an error says an
+empty or unfinished graph may be left, tell the user, with its id if given, and retry at most once:
+a retry makes a separate graph. When no reply comes back, or only a gateway error such as `502` or
+`504`, the graph may have been saved in full: ask the user to check their account before calling
+again. The new graph has no session until the user opens it; the other tools then need the
+`session` value from its address. On a server that does not list `create_graph` in `tools/list`,
+say so and point to a PyGraphistry upload.
 
 ## Query in Cypher
 
@@ -318,11 +341,13 @@ stored IP values with `references/ip-classification.md`.
 
 ## Decision Rules
 
-- Use this skill when the graph is already open and the task is to query or recolor it.
+- Use this skill when the graph is already open and the task is to query or recolor it, or when the
+  user wants a graph of rows you already have and the server lists `create_graph`.
 - Route to `pygraphistry-gfql` for GFQL written as Python AST objects (`n()`, `e_forward()`) or
   for `g.gfql()` in a notebook. This skill covers the MCP tools only.
 - Route to `pygraphistry`, or the separate PyGraphistry MCP (`github.com/graphistry/graphistry-mcp`),
-  to build or upload a graph.
+  to build a graph in Python, or for a file you cannot read or data too large for one
+  `create_graph` call.
 - Route to `graphistry-rest-api` for auth, upload, and dataset endpoints.
 
 ## Safety Rules
