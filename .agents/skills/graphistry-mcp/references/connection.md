@@ -53,19 +53,28 @@ Client config for MCP-aware tools:
 
 ## Session model
 
-Tools other than `list_sessions` and `create_session` require a `session_id` identifying a live viz session.
+Tools other than `list_sessions`, `create_session` and `create_graph` require a `session_id`
+identifying a live viz session.
 
 - **Where a session comes from.** Usually a user has the graph open in a browser; discover it with
-  `list_sessions`, which also lists sessions you created, so do not pick an unknown id from it for a
-  dataset nobody has open. Given only a dataset id, `create_session` opens one without a browser, owned by
-  the caller. It returns `session_id`, a `url` path that the same user, signed in on the same host,
-  can open to watch the graph and its collections, and `expires_in_s`, after which the session
-  closes unless that person is still viewing it. `expires_in_s` is shorter when the caller's token
-  expires sooner. Reuse the `session_id` rather than opening one per question: by default at most 3
-  can be open per user. The cap error lists your open sessions on any dataset; reuse one only if its
-  `get_session_info` `Dataset:` line matches your dataset id, ignoring hyphens. A dataset the caller cannot read is
-  refused. A server without `create_session` in
-  `tools/list` cannot open one; ask the user to open the graph.
+  `list_sessions`, which also lists sessions you created. Do not pick an unknown id from it for a
+  dataset nobody has open. Given only a dataset id, `create_session` opens one without a browser,
+  owned by the caller. It returns `session_id`, a `url` path that the same user, signed in on the
+  same host, can open to watch the graph and its collections, and `expires_in_s`, after which the
+  session closes unless that person is still viewing it. `expires_in_s` is shorter when the caller's
+  token expires sooner. Reuse the `session_id` rather than opening one per question: by default at
+  most 3 can be open per user. The cap error lists your open sessions with each one's dataset; reuse
+  one only if its dataset matches your dataset id, ignoring hyphens. If none matches, do not retry:
+  tell the user the limit is reached and that a session ends after its `expires_in_s`, or have them
+  open the graph and give you its `session_id`. Loading can take about 2 minutes; give the call at
+  least 180 s. After a client timeout, wait about 2 minutes before calling again: the earlier call
+  may still finish opening a session, and one still loading counts toward the cap but is listed only
+  once loaded. A dataset the caller cannot read is refused; retry once on an error that says to try
+  again. A server without `create_session` in `tools/list` cannot open one; ask the user to open the
+  graph.
+- **`create_graph` saves a graph, not a session.** To work on the graph it returns, pass its
+  `dataset_id` to `create_session`. On a server without `create_session`, the user opens the returned
+  `url`, and the `session` value in its address is the `session_id`.
 - **Pass the session you were given.** `list_sessions` returns bare ids with nothing to tell them
   apart, so when a user has two graphs open an agent that discovers one instead of using the one it
   was handed will silently answer about the wrong graph. A client that knows which graph is on
@@ -91,7 +100,8 @@ Other statuses a client must tell apart:
 |---|---|---|
 | `403 Talk2Graph is not enabled for this account` | credential is valid, the account lacks the entitlement | no — every `tools/call` will fail |
 | `503 Entitlement check unavailable` | the access check itself failed | yes |
-| `504 Tool call timeout` | the owning process did not answer in time | yes |
+| `413` | the request body is over the limit: about 1 MB for `create_graph`, 100 KB for other tools | send fewer rows or columns; a `create_graph` call under 1 MB usually gets it because the server could not verify the credential: renew it if needed and retry once; if it repeats, the server or a proxy has a lower limit |
+| `504 Tool call timeout` | the owning process did not answer in time | yes; for `create_graph`, have the user check their account first |
 | `400 Missing mcp-session-id` | the header was absent | send the header; this is not the 404 case |
 | `404 Unknown or expired mcp-session-id` | the transport session lapsed | reinitialize |
 

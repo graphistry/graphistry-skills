@@ -10,7 +10,7 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 
 - `graphistry`: umbrella router across interfaces (SDK + REST; JS-ready routing path).
 - `graphistry-rest-api`: REST specialist for auth, upload lifecycle, URL controls, sessions, and sharing safety.
-- `graphistry-mcp`: viz MCP specialist for driving a live visualization session from an external MCP client.
+- `graphistry-mcp`: viz MCP specialist for driving a live visualization session, or saving rows as a new graph, from an external MCP client.
 - `pygraphistry`: Python SDK router.
 - `pygraphistry-core`: auth, shaping, and first plot workflows.
 - `pygraphistry-visualization`: bindings/encodings/layout/privacy/share patterns.
