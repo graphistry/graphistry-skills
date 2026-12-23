@@ -67,14 +67,15 @@ identifying a live viz session.
   one only if its dataset matches your dataset id, ignoring hyphens. If none matches, do not retry:
   tell the user the limit is reached and that a session ends after its `expires_in_s`, or have them
   open the graph and give you its `session_id`. Loading can take about 2 minutes; give the call at
-  least 180 s. After a client timeout, wait about 2 minutes before calling again: the earlier call
+  least 240 s. After a client timeout, wait about 2 minutes before calling again: the earlier call
   may still finish opening a session, and one still loading counts toward the cap but is listed only
   once loaded. A dataset the caller cannot read is refused; retry once on an error that says to try
   again. A server without `create_session` in `tools/list` cannot open one; ask the user to open the
   graph.
 - **`create_graph` saves a graph, not a session.** To work on the graph it returns, pass its
-  `dataset_id` to `create_session`. On a server without `create_session`, the user opens the returned
-  `url`, and the `session` value in its address is the `session_id`.
+  `dataset_id` to `create_session`, and give the user the `url` that `create_session` returns: the
+  `create_graph` url opens the graph without your collections. On a server without `create_session`,
+  the user opens the returned `url`, and the `session` value in its address is the `session_id`.
 - **Pass the session you were given.** `list_sessions` returns bare ids with nothing to tell them
   apart, so when a user has two graphs open an agent that discovers one instead of using the one it
   was handed will silently answer about the wrong graph. A client that knows which graph is on
