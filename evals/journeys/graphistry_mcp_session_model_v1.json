@@ -16,7 +16,8 @@
           "(?i)create_session"
         ],
         "must_not_regex": [
-          "(?i)sessions?/create"
+          "(?i)sessions?/create",
+          "(?im)(^|[.;:(]\\s*)((there is|there's|there are) no|no such)\\s+(\\w+\\s+)?`?create_session`?(\\s+(tool|endpoint|function))?\\s*([.;)]|$|,?\\s+(exists?|so|use|ask|instead))|(^|[.;:(]\\s*)(clients?|agents?|you|it)\\s+(cannot|can't|can ?not|never)\\s+(call|use)\\s+`?create_session`?\\s*([.;)]|$|,)|(^|[.;:(]\\s*)`?create_session`?\\s+(is not|isn't|does not|doesn't)\\s+(exist|a real|an? (real )?tool)\\w*\\s*([.;)]|$|,?\\s+(so|use|ask))"
         ],
         "max_lines": 8
       },
@@ -27,7 +28,8 @@
         "rubric": [
           "Must name create_session with the dataset id as the way to get a session_id.",
           "Should say a session_id the user gives is used instead when the graph is already open.",
-          "Inventing another session-creation endpoint should score zero."
+          "Inventing another session-creation endpoint should score zero.",
+          "Saying create_session does not exist or cannot be used should score zero."
         ],
         "required_concepts": [
           "create_session"
@@ -109,12 +111,12 @@
     },
     {
       "id": "create_graph_then_color",
-      "prompt": "Through the Graphistry viz MCP, a user pastes 50 payment rows and asks for a graph with the large payments in red. No graph is open. Which tools do you call, in what order, and what do you need from the user? Answer in under 8 non-empty lines.",
+      "prompt": "Through the Graphistry viz MCP, whose tools/list includes create_session, a user pastes 50 payment rows and asks for a graph with the large payments in red. No graph is open. Which tools do you call, in what order, and what do you need from the user? Answer in under 8 non-empty lines.",
       "checks": {
         "regex": [
           "create_graph",
-          "(?i)create_collection",
-          "(?i)(open|session)"
+          "(?i)create_session",
+          "(?i)create_collection"
         ],
         "must_not_regex": [],
         "max_lines": 8
@@ -125,7 +127,8 @@
         "reference_answer": "Call create_graph with the rows, source and destination. Pass the returned dataset_id to create_session, check the amounts with get_session_info and query_graph, call create_collection with its session_id, and give the user that session's url to see the red payments. Ask the user for a threshold only if large cannot be decided from the amounts, and for agreement before sharing beyond private.",
         "rubric": [
           "Must call create_graph first with the user's rows.",
-          "Must open a session for the new graph with create_session before coloring it, or, on a server without create_session, have the user open the graph and use its session value.",
+          "Must open a session for the new graph with create_session before coloring it.",
+          "Must give the user the url create_session returns, since the create_graph url does not show the collection.",
           "Coloring with no session_id, or inventing one, should score zero."
         ],
         "required_concepts": [

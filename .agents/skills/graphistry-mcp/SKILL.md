@@ -29,10 +29,12 @@ Tools other than `list_sessions`, `create_session` and `create_graph` take the `
 live session. Pass the `session_id` you were given rather than discovering one:
 `list_sessions` returns bare ids and can be empty while the session is alive. Only the session's
 owner may change collections. With only a dataset id and no `session_id`, `create_session` opens a
-session you own without a browser and returns its `session_id`, `url`, and `expires_in_s`; reuse it
-rather than opening one per question. At the cap, reuse a session the error lists only if its
-dataset matches yours, ignoring hyphens; otherwise tell the user. On a server without that tool, ask
-the user to open the graph.
+session you own without a browser and returns its `session_id`, `url`, and `expires_in_s`. After
+changing it, prefix the `url` path with the server's host (the host of the MCP endpoint) and give
+it to the user to open, signed in as the same user, before `expires_in_s` runs out: their usual
+link to the graph does not show your collections. Reuse the session rather than opening one per
+question. At the cap, reuse a session the error lists only if its dataset matches yours, ignoring
+hyphens; otherwise tell the user. On a server without that tool, ask the user to open the graph.
 A `410` means the owner's tab closed, a session you created passed `expires_in_s`, or the lookup
 failed; retry once, then call `create_session` again for a session you created, recreate its
 collections, and give the user the new `url` on the server's host. Curl and client-config examples,

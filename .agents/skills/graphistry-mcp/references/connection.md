@@ -63,15 +63,17 @@ identifying a live viz session.
   same host, can open to watch the graph and its collections, and `expires_in_s`, after which the
   session closes unless that person is still viewing it. `expires_in_s` is shorter when the caller's
   token expires sooner. Reuse the `session_id` rather than opening one per question: by default at
-  most 3 can be open per user. The cap error lists your open sessions with each one's dataset; reuse
-  one only if its dataset matches your dataset id, ignoring hyphens. If none matches, do not retry:
-  tell the user the limit is reached and that a session ends after its `expires_in_s`, or have them
-  open the graph and give you its `session_id`. Loading can take about 2 minutes; give the call at
-  least 240 s. After a client timeout, wait about 2 minutes before calling again: the earlier call
-  may still finish opening a session, and one still loading counts toward the cap but is listed only
-  once loaded. A dataset the caller cannot read is refused; retry once on an error that says to try
-  again. A server without `create_session` in `tools/list` cannot open one; ask the user to open the
-  graph.
+  most 3 can be open per user on each server process. The cap error lists your open sessions on that
+  process with each one's dataset; reuse one only if its dataset matches your dataset id, ignoring
+  hyphens. If none matches, do not retry: tell the user the limit is reached and that a session ends
+  after its `expires_in_s`, or have them open the graph and give you its `session_id`. Loading can
+  take about 2 minutes; give the call at least 240 s. After a client timeout, no reply, or a gateway
+  `502` or `504`, wait about 2 minutes before calling again: the earlier call may still finish
+  opening a session, and one still loading counts toward the cap but is listed only once loaded. A
+  dataset the caller neither owns nor was given access to is refused, even if it opens by public
+  link; if the user can open it, ask them to open it signed in to the same account and give you its
+  `session_id`. Retry once on an error that says to try again. A server without `create_session` in
+  `tools/list` cannot open one; ask the user to open the graph.
 - **`create_graph` saves a graph, not a session.** To work on the graph it returns, pass its
   `dataset_id` to `create_session`, and give the user the `url` that `create_session` returns: the
   `create_graph` url opens the graph without your collections. On a server without `create_session`,
