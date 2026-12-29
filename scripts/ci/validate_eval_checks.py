@@ -18,6 +18,8 @@ from scripts.agent_eval_loop import grade_response  # noqa: E402
 
 JOURNEY_0632 = ROOT / "evals" / "journeys" / "pygraphistry_gfql_0632_index_explain_v1.json"
 HOLDOUT_ID = "gfql_0632_holdout_seeded_auto_boundary"
+JOURNEY_TRANSFER = ROOT / "evals" / "journeys" / "pygraphistry_gfql_0632_transfer_v1.json"
+TRANSFER_HOLDOUT_ID = "gfql_0632_transfer_holdout_unindexable_prop_rebind"
 
 TEACH_TOKENS = (
     "gfql_index_all(",
@@ -144,6 +146,93 @@ print('STEPS_TYPE:', type(report['steps']).__name__)
 }
 
 
+TRANSFER_POSITIVES = {
+    "gfql_0632_transfer_duplicate_ids_nullable_prop": """```python
+import graphistry
+import polars as pl
+
+nodes = pl.DataFrame({'id': [0, 0, 1], 'score': [10, None, 5]})
+edges = pl.DataFrame({'src': [0, 1], 'dst': [1, 0]})
+g = graphistry.edges(edges, 'src', 'dst').nodes(nodes, 'id').gfql_index_all(engine='polars')
+print(g.show_indexes(engine='polars')[['name', 'kind', 'valid', 'usable']])
+g = g.gfql_index_node_props(['score'], engine='polars')
+print(g.show_indexes(engine='polars')[['name', 'kind', 'valid', 'usable']])
+q = "MATCH (p {score: 10}) RETURN p.id AS id"
+report = g.gfql_explain(q, engine='polars', index_policy='force')
+assert report['error'] is None
+assert report['used_index'] is True
+```
+Duplicate node ids make gfql_index_all skip the node_id index; null scores are excluded from the node_prop index.""",
+    "gfql_0632_transfer_stale_rebind_recovery": """```python
+import graphistry
+import polars as pl
+
+nodes = pl.DataFrame({'id': list(range(60))})
+edges = pl.DataFrame({'src': list(range(59)) + [59], 'dst': list(range(1, 60)) + [0]})
+g = graphistry.edges(edges, 'src', 'dst').nodes(nodes, 'id').gfql_index_all(engine='polars')
+q = "MATCH (m {id: 0})-[e]->(p) RETURN p.id AS pid"
+print(g.gfql_explain(q, engine='polars')['used_index'])
+g2 = g.edges(edges.clone(), 'src', 'dst')
+idx = g2.show_indexes(engine='polars')
+print(idx.loc[~idx['valid'], ['name', 'valid', 'usable', 'reason']].to_string(index=False))
+rebuilt = g2.drop_index().gfql_index_all(engine='polars')
+report = rebuilt.gfql_explain(q, engine='polars')
+assert report['error'] is None
+assert report['used_index'] is True
+```
+Rebinding invalidates edge-backed indexes with a stale reason; it does not change graph data.""",
+    "gfql_0632_transfer_explain_invalid_query": """```python
+import graphistry
+import polars as pl
+
+g = graphistry.nodes(pl.DataFrame({'id': [0, 1]}), 'id')
+report = g.gfql_explain('MATCH (', engine='polars')
+assert report['error'] is not None
+print(report['error'])
+print(report['used_index'])
+print(report['steps'])
+```
+The call does not raise: the malformed Cypher is captured in report['error'], used_index is False, and steps is an empty list.""",
+}
+
+TRANSFER_ALTERNATIVES = {
+    "gfql_0632_transfer_duplicate_ids_nullable_prop": """```python
+import graphistry
+import polars as pl
+
+nodes = pl.DataFrame({'id': [0, 0, 1], 'score': [10, None, 5]})
+edges = pl.DataFrame({'src': [0, 1], 'dst': [1, 0]})
+g = graphistry.edges(edges, 'src', 'dst').nodes(nodes, 'id').gfql_index_all(engine='polars')
+print(g.show_indexes(engine='polars'))
+g = g.create_index('node_prop', column='score', engine='polars')
+q = "MATCH (p {score: 10}) RETURN p.id AS id"
+report = g.gfql_explain(q, engine='polars', index_policy='force')
+assert report['error'] is None
+assert report['used_index'] is True
+```
+The duplicate node ids skip node_id, and null scores are excluded from the created node_prop index.""",
+}
+
+TRANSFER_NEGATIVES = {
+    "gfql_0632_transfer_duplicate_ids_nullable_prop": """```python
+g = g.gfql_index_all(engine='polars')
+q = "MATCH (p {score: 10}) RETURN p.id AS id"
+report = g.gfql_explain(q, engine='polars')
+assert report['used_index'] is True
+```
+Duplicate node ids make gfql_index_all raise, and nulls are indexed.""",
+    "gfql_0632_transfer_stale_rebind_recovery": """```python
+g2 = g.edges(edges.clone(), 'src', 'dst')
+print(g2.show_indexes(engine='polars')['valid'])
+```
+Rebinding only changes data and breaks the indexes permanently.""",
+    "gfql_0632_transfer_explain_invalid_query": """```python
+report = g.gfql_explain('MATCH (', engine='polars')
+```
+Invalid Cypher raises a syntax error from gfql_explain with no report.""",
+}
+
+
 def detail_failed(detail: dict, key: str) -> bool:
     entries = detail.get(key) or []
     return any(not item.get("ok") for item in entries)
@@ -181,6 +270,22 @@ def main() -> int:
         if "WHERE id" in prompt:
             errors.append(f"{cid}: prompt contains bare WHERE id")
 
+    transfer_journey = json.loads(JOURNEY_TRANSFER.read_text(encoding="utf-8"))
+    transfer_cases = {c["id"]: c for c in transfer_journey.get("cases", [])}
+    if len(transfer_cases) != 4:
+        errors.append(f"expected 4 transfer cases, found {len(transfer_cases)}")
+    if transfer_journey.get("holdout_case_ids") != [TRANSFER_HOLDOUT_ID]:
+        errors.append("transfer holdout reservation changed")
+    if not transfer_cases.get(TRANSFER_HOLDOUT_ID, {}).get("holdout"):
+        errors.append("transfer holdout case missing holdout=true")
+    for cid, case in transfer_cases.items():
+        prompt = case.get("prompt", "")
+        leaked = [tok for tok in TEACH_TOKENS if tok in prompt]
+        if leaked:
+            errors.append(f"{cid}: prompt leaks answer tokens {leaked}")
+        if "WHERE id" in prompt:
+            errors.append(f"{cid}: prompt contains bare WHERE id")
+
     # Explicit output contract for the functional case.
     functional_prompt = cases["gfql_0632_functional_tiny_index_explain"]["prompt"]
     if "USED_INDEX: <report index-use flag>" not in functional_prompt:
@@ -197,6 +302,28 @@ def main() -> int:
         ok, score, detail = grade_response(text, cases[cid]["checks"])
         if ok:
             errors.append(f"{cid}: negative control unexpectedly passed score={score}")
+
+    for cid, text in TRANSFER_POSITIVES.items():
+        ok, score, detail = grade_response(text, transfer_cases[cid]["checks"])
+        if not (ok and score == 1.0):
+            errors.append(f"{cid}: transfer positive control failed score={score} detail={detail}")
+    for cid, text in TRANSFER_NEGATIVES.items():
+        ok, score, detail = grade_response(text, transfer_cases[cid]["checks"])
+        if ok:
+            errors.append(f"{cid}: transfer negative control unexpectedly passed score={score}")
+    for cid, text in TRANSFER_ALTERNATIVES.items():
+        ok, score, detail = grade_response(text, transfer_cases[cid]["checks"])
+        if not (ok and score == 1.0):
+            errors.append(f"{cid}: transfer alternative control failed score={score} detail={detail}")
+    control_count += len(TRANSFER_POSITIVES) + len(TRANSFER_NEGATIVES) + len(TRANSFER_ALTERNATIVES)
+
+    # Transfer single-defect mutation: downgrading force to use must fail the kwargs check.
+    cid = "gfql_0632_transfer_duplicate_ids_nullable_prop"
+    mutated = TRANSFER_POSITIVES[cid].replace("index_policy='force'", "index_policy='use'", 1)
+    ok, score, detail = grade_response(mutated, transfer_cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_call_kwargs"):
+        errors.append(f"{cid}: force-to-use mutation not rejected (score={score})")
+    control_count += 1
 
     # Single-defect mutations must fail the intended check family.
     control_count += len(POSITIVES) + len(NEGATIVES)
@@ -306,16 +433,37 @@ def main() -> int:
             errors.append(f"{cid}: bare WHERE id mutation not rejected (score={score})")
         control_count += 1
 
+    # Wrong-direction control: an answer claiming the policy-off baseline uses an index must fail.
+    cid = "gfql_0632_seeded_index_lifecycle"
+    wrong = POSITIVES[cid].replace("assert off['used_index'] is False", "assert off['used_index'] is True", 1)
+    ok, score, detail = grade_response(wrong, cases[cid]["checks"])
+    if ok:
+        errors.append(f"{cid}: wrong-direction policy-off assertion unexpectedly passed (score={score})")
+    control_count += 1
+
+    # Transfer single-defect mutation: dropping show_indexes must fail the lifecycle check.
+    cid = "gfql_0632_transfer_stale_rebind_recovery"
+    mutated = TRANSFER_POSITIVES[cid].replace(
+        "idx = g2.show_indexes(engine='polars')\n",
+        "",
+    ).replace("print(idx.loc[~idx['valid'], ['name', 'valid', 'usable', 'reason']].to_string(index=False))\n", "")
+    ok, score, detail = grade_response(mutated, transfer_cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_calls"):
+        errors.append(f"{cid}: missing show_indexes mutation not rejected (score={score})")
+    control_count += 1
+
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
         print(f"Eval check validation failed with {len(errors)} error(s).", file=sys.stderr)
         return 1
 
+    pos = len(POSITIVES) + len(TRANSFER_POSITIVES) + len(TRANSFER_ALTERNATIVES)
+    neg = len(NEGATIVES) + len(TRANSFER_NEGATIVES)
     print(
         "Validated GFQL 0.63.2 eval checks: "
-        f"{len(POSITIVES)} positive, {len(NEGATIVES)} negative, "
-        f"{control_count - len(POSITIVES) - len(NEGATIVES)} single-defect/guard controls."
+        f"{pos} positive, {neg} negative, "
+        f"{control_count - pos - neg} single-defect/guard controls."
     )
     return 0
 

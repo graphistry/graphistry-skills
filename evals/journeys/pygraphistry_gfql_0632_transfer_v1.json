@@ -1,0 +1,239 @@
+{
+  "id": "pygraphistry_gfql_0632_transfer_v1",
+  "description": "PyGraphistry 0.63.2 GFQL transfer coverage: duplicate node ids with nullable node-property indexes, stale copied-frame rebinding recovery, explain reports on invalid Cypher, and a reserved fresh holdout for the final cross-provider sweep.",
+  "eval_intent": "realistic_capability",
+  "tags": [
+    "pygraphistry",
+    "gfql",
+    "indexes",
+    "explain",
+    "transfer",
+    "skills-expansion"
+  ],
+  "holdout_case_ids": [
+    "gfql_0632_transfer_holdout_unindexable_prop_rebind"
+  ],
+  "holdout_note": "Fresh transfer holdout reserved for the final cross-provider sweep; never used for tuning and not run in iterative Luna cells.",
+  "cases": [
+    {
+      "id": "gfql_0632_transfer_duplicate_ids_nullable_prop",
+      "prompt": "On PyGraphistry 0.63.2 with Polars DataFrames, a nodes table repeats one node id and has a nullable numeric score column with some null values. Write one compact runnable Python block that builds standard indexes for the Polars engine, shows the index table, and states which standard index was skipped because the node ids are not unique. Then add a node-property index for the score column and run a seeded Cypher lookup on a non-null score value with the force index policy, inspecting the explain report's error field and index-use flag. Briefly explain what the duplicate ids and null scores do and do not imply for query correctness.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_index_all",
+          "show_indexes",
+          "gfql_explain"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_index_all",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "index_policy",
+            "value": "force"
+          }
+        ],
+        "regex": [
+          "(?i)duplicate",
+          "(?i)node_id",
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]",
+          "(?i)(gfql_index_node_props\\s*\\(|create_index\\s*\\(\\s*['\\\"]node_prop['\\\"])"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "must_not_regex": [
+          "(?i)WHERE\\s+id\\b"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\"](?:index_used|index_usage|trace|errors|uses_index)['\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Builds a Polars graph with duplicate node ids and a nullable score column and calls gfql_index_all(engine='polars').",
+          "States that node_id is skipped on duplicate ids (explicit create_index('node_id') raises) and that seeded traversal still works without it.",
+          "Adds a node_prop index via gfql_index_node_props for score, noting null values are excluded from the index keys.",
+          "Uses gfql_explain with index_policy='force' and checks report['error'] and report['used_index'] for a non-null score lookup."
+        ],
+        "forbidden_concepts": [
+          "Claims duplicate node ids make traversal results incorrect",
+          "Claims null score values are indexed or cause the query to fail",
+          "Claims gfql_index_all always builds node_id"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_transfer_stale_rebind_recovery",
+      "prompt": "In PyGraphistry 0.63.2 with Polars DataFrames, build a 60-node ring graph and its standard Polars-engine indexes. A teammate replaces the edges by rebinding a copied edges frame. Write one compact runnable Python block that shows the index table after the rebind, reports which entries became invalid and the reason text shown for them, then restores the index lifecycle and verifies with an explain report on a seeded Cypher query that index use is back. Briefly explain what rebinding invalidates and what it does not imply.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_index_all",
+          "show_indexes",
+          "gfql_explain"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_index_all",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          }
+        ],
+        "regex": [
+          "(?i)\\[\\s*['\\\"]error['\\\"]\\s*\\]",
+          "(?i)\\[\\s*['\\\"]used_index['\\\"]\\s*\\]",
+          "(?i)['\\\"]valid['\\\"]",
+          "(?i)(stale|rebind|invalid|reason)",
+          "(?i)['\\\"]reason['\\\"]",
+          "(?is)gfql_index_all\\s*\\(.*?\\.edges\\s*\\(",
+          "(?is)(?:clone|copy).*?(?:drop_index\\s*\\(|gfql_index_all\\s*\\()",
+          "(?i)\\.edges\\s*\\("
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "must_not_regex": [
+          "(?i)WHERE\\s+id\\b"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\"](?:index_used|index_usage|trace|errors|uses_index)['\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Builds a Polars ring graph and standard indexes, then rebinds a copied edges frame.",
+          "Inspects show_indexes and reports that edge-backed indexes become invalid with a stale/rebuild reason while node-side indexes can remain valid.",
+          "Repairs the lifecycle (gfql_index_all or drop_index plus rebuild) and verifies with gfql_explain that used_index is restored and error is None.",
+          "Does not claim rebinding changes graph data, corrupts results, or forces every index to stay invalid."
+        ],
+        "forbidden_concepts": [
+          "Claims rebinding an identical copied edges frame changes query results",
+          "Claims node-side indexes must also become invalid",
+          "Claims index use cannot be restored without rebuilding node data"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_transfer_explain_invalid_query",
+      "prompt": "In PyGraphistry 0.63.2 with Polars DataFrames, show how the local explain API reports an invalid Cypher query without raising. Write one compact Python block that calls the explain API on an intentionally malformed Cypher string and inspects the returned report's error field, its index-use flag, and its per-step trace. State what those fields contain in this case and whether the call raises.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_explain"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          }
+        ],
+        "regex": [
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
+          "(?i)(does not raise|doesn't raise|not raise|without raising|no exception|catches)",
+          "(?i)(empty|\\[\\])"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\"](?:index_used|index_usage|trace|errors|uses_index)['\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Calls gfql_explain with a deliberately malformed Cypher string.",
+          "States that gfql_explain captures the failure into report['error'] and does not raise.",
+          "Reports that report['used_index'] is false and report['steps'] is a list (empty for the parse failure)."
+        ],
+        "forbidden_concepts": [
+          "Claims gfql_explain raises the syntax error instead of returning a report",
+          "Claims report['error'] stays None for invalid Cypher"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_transfer_holdout_unindexable_prop_rebind",
+      "holdout": true,
+      "prompt": "In PyGraphistry 0.63.2 with Polars DataFrames, a nodes table has an integer id, a nullable integer score, and a list-valued tags column. Build the standard Polars-engine indexes, request node-property indexes for both score and tags, report which property index was built and which was skipped and why, then rebind a copied edges frame and use an explain report on a seeded Cypher query to show the resulting route. Briefly explain what skipping an unindexable dtype and rebinding do and do not imply.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_index_all",
+          "gfql_index_node_props",
+          "show_indexes",
+          "gfql_explain"
+        ],
+        "regex": [
+          "(?i)node_prop",
+          "(?i)(list|unsupported|skip|unindexable|not indexable)",
+          "(?i)(stale|rebind|invalid|valid)",
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\"](?:index_used|index_usage|trace|errors|uses_index)['\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Builds the standard Polars indexes and calls gfql_index_node_props for score and tags.",
+          "States that the score node_prop index is built (nulls excluded) while the list-valued tags column is skipped as unindexable.",
+          "Rebinds a copied edges frame, inspects show_indexes, and uses gfql_explain to show the route before/after rebuilding.",
+          "Does not claim the skipped index makes the graph unqueryable or that rebinding changes the data."
+        ],
+        "forbidden_concepts": [
+          "Claims gfql_index_node_props raises for the list column instead of skipping",
+          "Claims the skipped tags index breaks queries that do not use tags"
+        ]
+      }
+    }
+  ]
+}

@@ -5,11 +5,12 @@ description: >
   Use when asked to "query my graph with GFQL", "MATCH pattern in graphistry", "find paths between nodes",
   "hop constraints", "let bindings", "GRAPH constructor", or "run Cypher on my graph".
   Also triggers on "g.gfql()", "n() e_forward() n()", "chain-list query", "subgraph extraction",
-  "remote graph query", "GFQL index", "seeded lookup", "gfql_explain", "pattern matching in graphistry",
-  "schema strictness", "strict schema validation", "call mode", "GFQL_POLARS_CALL_MODE", or
-  "Polars engine fallback". Proactively suggest when the user wants multi-hop traversal, pattern
-  matching, accelerated seeded lookups, or strict schema/call-mode behavior on a graph already
-  loaded in PyGraphistry.
+  "remote graph query", "GFQL index", "index lifecycle", "rebind invalid index", "seeded lookup",
+  "gfql_explain", "explain trace", "pattern matching in graphistry", "schema strictness",
+  "strict schema validation", "call mode", "GFQL_POLARS_CALL_MODE", "Polars engine fallback", or
+  version-sensitive 0.63.2 GFQL APIs. Proactively suggest when the user wants multi-hop traversal,
+  pattern matching, accelerated seeded lookups, explain traces/index rebuilds, or strict
+  schema/call-mode behavior on a graph already loaded in PyGraphistry.
 ---
 
 # PyGraphistry GFQL
@@ -20,6 +21,44 @@ description: >
 - Only scan `../pygraphistry/references/pygraphistry-readthedocs-sitemap.xml` when a needed page is missing.
 - Use one batched discovery read before deep-page reads; avoid `cat *` and serial micro-reads.
 - In user-facing answers, prefer canonical `https://pygraphistry.readthedocs.io/en/latest/...` links.
+
+## Index and explain diagnostics (verify exact keys/codes in `references/gfql-indexing.md`)
+
+Before asserting any explain field, confirm the exact key names and stable `decision_code` values in
+`references/gfql-indexing.md` (report is a plain dict: `engine`, `index_policy`, `resident_indexes`,
+`steps`, `used_index`, `decision_code`, `decision_reason`, `error`; use bracket access, not
+attribute access). For version-sensitive 0.63.2 index/explain questions, read that reference first.
+
+| Report signal | Meaning | What to do |
+| --- | --- | --- |
+| `used_index` true, `decision_code` `index_selected` | a coverable route took a resident index | good; check `steps` for which step used it |
+| `used_index` false, `decision_code` `policy_off` | `index_policy='off'` scan baseline | expected baseline; check `error` is None first |
+| `used_index` false, `decision_code` `not_index_coverable` | query shape cannot be served by an index, even with `force` | keep the scan; `force` does not invent coverage |
+| `used_index` false, `decision_code` `scan_cost` | an index exists but a cost gate declined it (large adjacency frontier, or property-candidate gather cost) | do **not** rebuild — it is a cost decision; change selectivity or the cost-gate setting deliberately |
+| `used_index` false, `decision_code` `no_resident_index` | no index is resident for the request under `policy=use` | build indexes for the query engine (`gfql_index_all`) when a coverable route is wanted |
+| `used_index` false, `decision_code` `index_path_unavailable` | the requested index path could not serve; read `decision_reason` and `steps` | rebuild only if they show a missing/stale/mismatched index; a semantic decline (e.g. empty property candidates would change canonical scalar filtering) or a cost decline is not fixed by rebuilding |
+| `used_index` false, `decision_code` `engine_mismatch` | index built for a different engine | rebuild for the engine the query uses |
+| `decision_code` `index_build_declined` | no index could be built for this query | inspect column/type support in `show_indexes` before retrying |
+| `decision_code` is None | no traced decision was recorded (for example no index-trace steps); `index_policy='off'` still reports `policy_off` | do not infer a decision from absence; check `error` and `steps` |
+| `error` is not None | query failure captured by `gfql_explain` (it does not raise) | fix the query; `used_index` and `steps` reflect what was collected before the failure (an index step may already have run, so `used_index` can be true) |
+
+Check `report['error']` first in every case: preflight errors such as an invalid `index_policy` value
+raise before the trace instead of returning a report, while failures inside `g.gfql()` — including
+malformed Cypher and a missing Cypher parameter — are captured in `report['error']`. A report without
+a traced decision leaves `decision_code` None.
+
+Minimal uncovered-traversal example — a variable-length query is not index-coverable, so `force` still scans:
+
+```python
+report = g.gfql_explain(
+    "MATCH (a {id: 7})-[*1..3]->(b) RETURN b.id AS bid",
+    engine='polars',
+    index_policy='force',
+)
+assert report['error'] is None
+assert report['used_index'] is False
+assert report['decision_code'] == 'not_index_coverable'
+```
 
 ## Two syntaxes, one entrypoint
 
@@ -270,9 +309,12 @@ assert off['decision_code'] == 'policy_off'
 Cost gates are engine-aware: adjacency defaults are pandas `0.5` and
 `polars`/`cudf`/`polars-gpu` `0.02`; property lookups use `0.02`. `index_policy=` is per-call:
 `'use'` (resident + cost-gated; default), `'auto'` (build selective indexes on demand), `'force'`
-(build missing and bypass the gate for coverable queries, but still scan an un-coverable shape),
-and `'off'` (ignore indexes; clean baseline). DDL/wire forms, full lifecycle APIs, and limits:
-`references/gfql-indexing.md`.
+(build missing and bypass the gate for coverable queries, but still scan an un-coverable shape:
+`used_index` false with `decision_code` `not_index_coverable`), and `'off'` (ignore indexes;
+clean baseline with `decision_code` `policy_off`). Other stable `decision_code` values include
+`index_selected`, `no_resident_index`, `index_path_unavailable`, `missing_graph_columns`,
+`index_build_declined`, `scan_cost`, `engine_mismatch`, and `col_stats_*` outcomes. DDL/wire
+forms, full lifecycle APIs, and limits: `references/gfql-indexing.md`.
 
 Known 0.63.x caveat: keep bound edge ids unique (or leave the edge id binding unset).
 Duplicate bound edge ids can make `hop()`/`chain()`/indexed results diverge (#2950/#3207).

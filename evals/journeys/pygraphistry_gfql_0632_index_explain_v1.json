@@ -17,7 +17,7 @@
   "cases": [
     {
       "id": "gfql_0632_seeded_index_lifecycle",
-      "prompt": "On PyGraphistry 0.63.2 with Polars DataFrames, write one compact runnable Python block for a 60-node ring graph (ids 0..59; directed edges 0->1, ..., 58->59, 59->0). Build standard indexes for the Polars engine, run a seeded Cypher query for node 0 with an alias-qualified node-id predicate, inspect the local explain report's error field, index-use flag, and per-step trace, and demonstrate a policy-off scan baseline after checking its error field. Then rebind a copied edges frame, show which indexes became invalid, rebuild, and briefly explain what that invalidation does and does not imply.",
+      "prompt": "On PyGraphistry 0.63.2 with Polars DataFrames, write one compact runnable Python block for a 60-node ring graph (ids 0..59; directed edges 0->1, ..., 58->59, 59->0). Build standard indexes for the Polars engine, run a seeded Cypher query for node 0 with an alias-qualified node-id predicate, inspect the local explain report's error field, index-use flag, and per-step trace, and demonstrate a policy-off scan baseline after checking its error field and asserting that the baseline does not use an index. Then rebind a copied edges frame, show which indexes became invalid, rebuild, and briefly explain what that invalidation does and does not imply.",
       "checks": {
         "python_block": true,
         "python_ast_parse": true,
