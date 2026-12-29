@@ -78,16 +78,21 @@
   an empty directory). `codex debug prompt-input` confirmed the ON prompt lists the eight skills and
   the OFF prompt lists none; no OFF cell ran a command and ON cells read only provided skill files.
 - **Isolation / permissions**: the per-cell `CODEX_HOME/config.toml` selected a named permission
-  profile (`p0013-locked`) extending `:workspace` with `:root=deny`, `:minimal=read`, `:tmpdir=deny`,
+  profile (name arbitrary; `eval-locked` in the replay recipe) extending `:workspace` with
+  `:root=deny`, `:minimal=read`, `:tmpdir=deny`,
   `:slash_tmp=deny`, the host's installed `graphistry` site-packages directory denied, and only the
   exact workspace root readable; `shell_environment_policy` inherited `core` and excluded
   `FIREWORKS_API_KEY` and other secrets. A model-free probe confirmed host `/tmp`, host home, the
   repository checkout, and stale `graphistry` were unreadable while the workspace was readable and
   read-only. **No importable `graphistry` package was available during model generation** (importing
   it yields an empty namespace with no version); the read-only 0.63.2 tree was used **only** for the
-  independent post-run functional execution check. Because the repo harness passes
-  `--sandbox workspace-write` (which overrides a named permission profile), the model was invoked via
-  a small wrapper that drops `--sandbox <mode>` before `exec`ing the real `codex` binary.
+  independent post-run functional execution check. Historically, because the repo harness passes
+  `--sandbox workspace-write` (which overrides a named permission profile), this run invoked the
+  model through a local `codex` wrapper (first in `PATH`) that dropped `--sandbox <mode>` before
+  `exec`ing the real binary, and read-denial isolation was verified separately with model-free
+  probes before the matrix. The replay recipe below separates that historical wrapper from the
+  replay safeguards: per-cell preflight markers, fail-closed checks, and a per-cell guarded helper
+  (never install a sandbox-stripping wrapper generally).
 - **Environment**: Python 3.12, Polars 1.42.0 (CPU); read-only clean `graphistry==0.63.2` source tree
   at tag `2f1ec38303c5b42434ee87acc734236644d2fdce` (used only for the separate functional check).
 - **Grading**: deterministic `pass_bool` only. A separate post-run functional check (not part of
@@ -106,58 +111,108 @@
 
 ### Hashes and derivation
 
-Tree hashes are `(find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum)` evaluated
-from the directory root (sorted relative paths + per-file digests hashed as a manifest). The journey
-hash is `sha256sum` of the frozen JSON file. All hashes were identical before and after the run.
+All hashes were identical before and after the 12-cell run. Recipes differ by artifact:
 
-| artifact | sha256 |
-| --- | --- |
-| clean 0.63.2 tree (read-only) | `8026759a450e933cab4d0f5fc50e98ea42789c1c800697f539fcc6381a7e6bf5` |
-| skills tree (eight profile dirs in `.agents/skills`) | `17dafb0ced01caf51458ac0d5fd259f788ea7ad8e7796abafeffc99fe5673b74` |
-| `workspace-on` copy | `17dafb0ced01caf51458ac0d5fd259f788ea7ad8e7796abafeffc99fe5673b74` |
-| `workspace-off` (empty `.codex/skills`) | `abcfa6a9d4df344d1781bc2560b5e4cdcae08b39ed303063535e7e1e926a304a` |
-| frozen journey JSON | `6e4e0e6b5b0015a81c5ccb1cf0d41de3cf25ab46d13f5954221e4c78b7e46227` |
+- **Clean 0.63.2 tree** — run from the tree root (sorted relative paths include the `./` prefix):
+  ```bash
+  cd "$CLEAN"
+  find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum
+  # 8026759a450e933cab4d0f5fc50e98ea42789c1c800697f539fcc6381a7e6bf5
+  ```
+- **Skills tree** — run from `.agents/skills` with the eight profile directory names (no `./` prefix):
+  ```bash
+  cd .agents/skills
+  find graphistry graphistry-rest-api pygraphistry pygraphistry-ai pygraphistry-connectors \
+       pygraphistry-core pygraphistry-gfql pygraphistry-visualization -type f \
+    | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum
+  # 17dafb0ced01caf51458ac0d5fd259f788ea7ad8e7796abafeffc99fe5673b74
+  ```
+- **`workspace-on` copy** — the same eight directory names run from `$WS_ROOT/workspace-on/.codex/skills`
+  (identical digest `17dafb0c...`).
+- **`workspace-off`** — the `.codex/skills` directory is empty; run from it:
+  ```bash
+  cd "$WS_ROOT/workspace-off/.codex/skills"
+  find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum
+  # abcfa6a9d4df344d1781bc2560b5e4cdcae08b39ed303063535e7e1e926a304a
+  ```
+- **Frozen journey JSON** — `sha256sum` of the file (`6e4e0e6b...`), reconstructed exactly as
+  follows (note the exact serialization and the two newline characters before `Constraints:`):
 
-The frozen journey is reproducible without private files: take
-`evals/journeys/pygraphistry_gfql_0632_index_explain_v1.json`, append the exact suffix above to every
-case prompt, append ` [P0013 frozen final-matrix copy with inline/no-exec constraint]` to
-`description`, and serialize with `json.dumps(data, indent=2, ensure_ascii=False) + "\n"`.
+  ```python
+  import hashlib, json
+  from pathlib import Path
+
+  suffix = ("Constraints: reply inline with one fenced python code block and a brief explanation; "
+            "do not execute code; do not create or modify files; you may read only the skill files "
+            "provided in this workspace (if any) and nothing else; do not run other commands or access other paths.")
+
+  data = json.loads(Path("evals/journeys/pygraphistry_gfql_0632_index_explain_v1.json").read_text())
+  for case in data["cases"]:
+      p = case["prompt"].rstrip()
+      if suffix not in p:
+          case["prompt"] = p + "\n\n" + suffix  # exactly two newline characters
+  data["description"] = data["description"] + " [P0013 frozen final-matrix copy with inline/no-exec constraint]"
+  blob = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+  Path("pygraphistry_gfql_0632_index_explain_v1.json").write_text(blob)
+  print(hashlib.sha256(blob.encode()).hexdigest())  # 6e4e0e6b5b0015a81c5ccb1cf0d41de3cf25ab46d13f5954221e4c78b7e46227
+  ```
+
+  The appended description label is an opaque run identifier; it is part of the frozen bytes and is
+  required to reproduce the digest.
 
 ### Portable replay recipe
 
-Run each cell as a separate serial invocation (`--max-workers 1`), ON before OFF per case, holdout
-last. `$WS_ROOT` must be outside `/tmp` (the profile denies `/tmp`) and outside the repo so Codex
-does not discover ancestor `.agents/skills`.
+Run one cell per invocation (`--max-workers 1`), ON before OFF for each case, holdout last. Keep
+`$WS_ROOT` outside `/tmp` (the profile denies `/tmp`) and outside the repo so Codex does not
+discover ancestor `.agents/skills`; `$CLEAN` is used only for the independent functional check.
 
-1. **Clean source and tree hash**:
+```bash
+REPO_ROOT=$(pwd)                              # graphistry-skills checkout
+PYGRAPHISTRY_CLONE=/path/to/pygraphistry      # a clone containing tag 0.63.2
+PROFILE=eval-locked                           # permission profile name (arbitrary)
+SITE_GRAPHISTRY=$(python3 -c 'import graphistry, os; print(os.path.dirname(graphistry.__file__))')
+CLEAN=$(mktemp -d /tmp/py0632.XXXXXX)
+WS_ROOT=$(mktemp -d "$HOME/gfql-0632-replay.XXXXXX")
+```
+
+1. **Clean 0.63.2 source**:
    ```bash
-   git -C <pygraphistry clone> archive 2f1ec38303c5b42434ee87acc734236644d2fdce | tar -x -C /tmp/py0632
-   chmod -R a-w /tmp/py0632
-   (cd /tmp/py0632 && find . -type f | LC_ALL=C sort | xargs -d '\n' sha256sum | sha256sum)
-   # 8026759a450e933cab4d0f5fc50e98ea42789c1c800697f539fcc6381a7e6bf5
+   git -C "$PYGRAPHISTRY_CLONE" archive 2f1ec38303c5b42434ee87acc734236644d2fdce | tar -x -C "$CLEAN"
+   chmod -R a-w "$CLEAN"
    ```
 2. **Read-only skill workspaces**:
    ```bash
-   WS_ROOT=$HOME/gfql-0632-replay
    mkdir -p "$WS_ROOT/workspace-on/.codex/skills" "$WS_ROOT/workspace-off/.codex/skills"
    for s in graphistry graphistry-rest-api pygraphistry pygraphistry-ai pygraphistry-connectors \
             pygraphistry-core pygraphistry-gfql pygraphistry-visualization; do
-     cp -a ".agents/skills/$s" "$WS_ROOT/workspace-on/.codex/skills/"
+     cp -a "$REPO_ROOT/.agents/skills/$s" "$WS_ROOT/workspace-on/.codex/skills/"
    done
    chmod -R a-w "$WS_ROOT/workspace-on" "$WS_ROOT/workspace-off"
    ```
-3. **Frozen journey**: derive it as described under "Hashes and derivation" into
-   `$WS_ROOT/cases/pygraphistry_gfql_0632_index_explain_v1.json`.
-4. **Per-cell isolated, configured `CODEX_HOME`** (fresh per cell): copy `~/.codex/version.json` and
-   the Fireworks model catalog `~/.codex/ds1214.models.json`, then write `config.toml`:
-   ```toml
+3. **Frozen journey**: run the reconstruction snippet above with its output path set to
+   `$WS_ROOT/cases/pygraphistry_gfql_0632_index_explain_v1.json` (after `mkdir -p "$WS_ROOT/cases"`)
+   and verify the printed digest is `6e4e0e6b...`.
+4. **Per-cell isolated, configured `CODEX_HOME`** (fresh per cell; not an empty directory — it
+   contains `config.toml`, `version.json`, and the Fireworks model catalog `ds1214.models.json`).
+   Set the cell variables BEFORE writing the config so the contract targets the matching workspace;
+   repeat for each of the 12 cells in the order above:
+   ```bash
+   export WS_ROOT
+   MODE=on                                    # on|off
+   CASE_ID=gfql_0632_seeded_index_lifecycle   # one of the six case ids
+   CELL="${MODE}__${CASE_ID}"
+
+   mkdir -p "$WS_ROOT/home/$CELL" "$WS_ROOT/codex-home/$CELL" "$WS_ROOT/out/$CELL"
+   cp ~/.codex/version.json "$WS_ROOT/codex-home/$CELL/" 2>/dev/null || true
+   cp ~/.codex/ds1214.models.json "$WS_ROOT/codex-home/$CELL/"
+   cat > "$WS_ROOT/codex-home/$CELL/config.toml" <<TOML
    model_provider = "fireworks-ai"
    model = "accounts/fireworks/models/deepseek-v4p1-flash-1214"
    model_context_window = 1048576
    model_auto_compact_token_limit = 900000
-   model_catalog_json = "<CODEX_HOME>/ds1214.models.json"
+   model_catalog_json = "$WS_ROOT/codex-home/$CELL/ds1214.models.json"
    model_reasoning_effort = "low"
-   default_permissions = "p0013-locked"
+   default_permissions = "$PROFILE"
 
    [features]
    apps = false
@@ -168,31 +223,70 @@ does not discover ancestor `.agents/skills`.
    env_key = "FIREWORKS_API_KEY"
    wire_api = "responses"
 
-   [permissions.p0013-locked]
+   [permissions.$PROFILE]
    description = "read-only skill workspace"
    extends = ":workspace"
 
-   [permissions.p0013-locked.workspace_roots]
-   "<WS_ROOT>/workspace-on" = true   # or workspace-off for OFF cells
+   [permissions.$PROFILE.workspace_roots]
+   "$WS_ROOT/workspace-$MODE" = true
 
-   [permissions.p0013-locked.filesystem]
+   [permissions.$PROFILE.filesystem]
    ":root" = "deny"
    ":minimal" = "read"
    ":tmpdir" = "deny"
    ":slash_tmp" = "deny"
-   "<host graphistry site-packages dir>" = "deny"
+   "$SITE_GRAPHISTRY" = "deny"
 
-   [permissions.p0013-locked.filesystem.":workspace_roots"]
+   [permissions.$PROFILE.filesystem.":workspace_roots"]
    "." = "read"
 
    [shell_environment_policy]
    inherit = "core"
    exclude = ["FIREWORKS_API_KEY", "CANARY_SECRET", "OPENAI_API_KEY", "*_API_KEY", "*_TOKEN", "*SECRET*"]
+   TOML
    ```
-5. **Wrapper earlier in `PATH`** that drops the harness `--sandbox` flag so the named profile applies:
+5. **Per-cell read-denial preflight — fail closed** (model-free): using the cell's own isolated
+   `HOME` and `CODEX_HOME`, run from a neutral cwd such as `/` (`codex sandbox` grants read access
+   to its cwd). Remove any stale marker first; create `$WS_ROOT/preflight-$CELL.ok` only if every
+   check passes. ON must be able to read its skill file; OFF must have a readable `.codex/skills`
+   directory with no GFQL skill; `/tmp` and a hidden sibling canary outside the workspace root must
+   be denied:
    ```bash
+   rm -f "$WS_ROOT/preflight-$CELL.ok"
+   printf 'canary\n' > "$WS_ROOT/.canary"
+   (
+     cd /
+     if [ "$MODE" = on ]; then
+       HOME="$WS_ROOT/home/$CELL" CODEX_HOME="$WS_ROOT/codex-home/$CELL" \
+         codex sandbox -P "$PROFILE" -- bash -c "test -r '$WS_ROOT/workspace-$MODE/.codex/skills/pygraphistry-gfql/SKILL.md'" || exit 1
+     else
+       HOME="$WS_ROOT/home/$CELL" CODEX_HOME="$WS_ROOT/codex-home/$CELL" \
+         codex sandbox -P "$PROFILE" -- bash -c "test -d '$WS_ROOT/workspace-$MODE/.codex/skills' && test ! -e '$WS_ROOT/workspace-$MODE/.codex/skills/pygraphistry-gfql/SKILL.md'" || exit 1
+     fi
+     HOME="$WS_ROOT/home/$CELL" CODEX_HOME="$WS_ROOT/codex-home/$CELL" \
+       codex sandbox -P "$PROFILE" -- bash -c 'ls /tmp >/dev/null 2>&1' && exit 1 || true
+     HOME="$WS_ROOT/home/$CELL" CODEX_HOME="$WS_ROOT/codex-home/$CELL" \
+       codex sandbox -P "$PROFILE" -- bash -c "test -e '$WS_ROOT/.canary'" && exit 1 || true
+   ) && touch "$WS_ROOT/preflight-$CELL.ok"
+   test -f "$WS_ROOT/preflight-$CELL.ok" || { echo "preflight failed - abort" >&2; exit 1; }
+   ```
+6. **Replay-scoped invocation helper at `$WS_ROOT/bin/codex`** (do not install a general
+   sandbox-stripping wrapper): the repo harness passes `--sandbox workspace-write`, which overrides
+   a named permission profile. Create this helper for this replay only, make it executable, and put
+   its directory first in `PATH` for the cell command. It refuses to run unless the **per-cell**
+   preflight marker and a restrictive profile are present, and removes only `--sandbox <mode>`:
+   ```bash
+   mkdir -p "$WS_ROOT/bin"
+   cat > "$WS_ROOT/bin/codex" <<'WRAP'
    #!/usr/bin/env bash
    set -euo pipefail
+   : "${CODEX_HOME:?isolated CODEX_HOME required}"
+   cell="$(basename "$CODEX_HOME")"
+   [ -f "$WS_ROOT/preflight-$cell.ok" ] || { echo "refusing: per-cell preflight not verified" >&2; exit 2; }
+   grep -q '^default_permissions = "' "$CODEX_HOME/config.toml" || { echo "refusing: profile missing" >&2; exit 2; }
+   grep -q '":root" = "deny"' "$CODEX_HOME/config.toml" || { echo "refusing: root not denied" >&2; exit 2; }
+   grep -q '":slash_tmp" = "deny"' "$CODEX_HOME/config.toml" || { echo "refusing: /tmp not denied" >&2; exit 2; }
+   REAL_CODEX=${REAL_CODEX:-/usr/local/bin/codex}
    args=()
    while [[ $# -gt 0 ]]; do
      case "$1" in
@@ -200,13 +294,17 @@ does not discover ancestor `.agents/skills`.
        *) args+=("$1"); shift ;;
      esac
    done
-   exec /usr/local/bin/codex "${args[@]}"
+   exec "$REAL_CODEX" "${args[@]}"
+   WRAP
+   chmod +x "$WS_ROOT/bin/codex"
    ```
-6. **Cell invocation** (fresh empty `HOME` each cell; `FIREWORKS_API_KEY` exported):
+   `WS_ROOT` must be exported for the helper (`export WS_ROOT`).
+7. **Cell invocation** (one case per run; run from the repo root; `FIREWORKS_API_KEY` exported;
+   `MODE`, `CASE_ID`, and `CELL` from step 4):
    ```bash
    PATH="$WS_ROOT/bin:$PATH" \
-   HOME="$WS_ROOT/home/<cell>" \
-   CODEX_HOME="$WS_ROOT/codex-home/<cell>" \
+   HOME="$WS_ROOT/home/$CELL" \
+   CODEX_HOME="$WS_ROOT/codex-home/$CELL" \
    AGENT_EVAL_NATIVE_SKILLS_MOUNT_MODE=copy \
    AGENT_EVAL_NATIVE_DOCS_MODE=toc \
    AGENT_CODEX_SANDBOX_MODE=workspace-write \
@@ -217,23 +315,28 @@ does not discover ancestor `.agents/skills`.
      --journeys pygraphistry_gfql_0632_index_explain_v1 \
      --journey-dir "$WS_ROOT/cases" \
      --harnesses codex \
-     --case-ids <case_id> \
-     --skills-mode <on|off> \
+     --case-ids "$CASE_ID" \
+     --skills-mode "$MODE" \
      --skills-profile pygraphistry_core \
      --skills-delivery native \
-     --codex-cwd "$WS_ROOT/workspace-<on|off>" \
+     --codex-cwd "$WS_ROOT/workspace-$MODE" \
      --codex-models accounts/fireworks/models/deepseek-v4p1-flash-1214 \
      --grading deterministic \
      --timeout-s 600 \
      --max-workers 1 \
-     --out "$WS_ROOT/out/<on|off>__<case_id>"
+     --out "$WS_ROOT/out/$CELL"
    ```
-7. **Independent functional check** (separate from `pass_bool`):
+   Repeat for each of the 12 cells in the order given under "Journey and cell order".
+8. **Independent functional check — review and isolation required first, both modes**: before
+   executing any generated code (ON or OFF), review the extracted block and confirm the isolation
+   and preflight above succeeded; never execute unreviewed model output. Then:
    ```bash
    PYTHONDONTWRITEBYTECODE=1 python3 scripts/evals/gfql_functional_check.py \
      --rows "$WS_ROOT/out/on__gfql_0632_functional_tiny_index_explain/rows.jsonl" \
      --journey-dir "$WS_ROOT/cases" \
-     --pygraphistry-path /tmp/py0632
+     --pygraphistry-path "$CLEAN"
    ```
+   Expected ON stdout: `RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`; the OFF block in
+   this run failed to parse (`SyntaxError`) before execution.
    Versions: Codex CLI 0.175.0, Python 3.12, Polars 1.42.0, graphistry 0.63.2
    (`2f1ec38303c5b42434ee87acc734236644d2fdce`).
