@@ -1043,6 +1043,7 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
         "max_lines": [],
         "min_lines": [],
         "python_block": [],
+        "python_block_must_not_regex": [],
         "python_ast_parse": [],
         "python_ast_calls": [],
         "python_ast_call_kwargs": [],
@@ -1164,6 +1165,27 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
                 error = str(exc)
                 ok = False
             details["must_not_regex"].append({"value": pattern, "ok": ok, "error": error})
+            if ok:
+                passed += 1
+
+    python_block_must_not_regex = checks.get("python_block_must_not_regex") or []
+    if isinstance(python_block_must_not_regex, list):
+        code_texts = "\n\n".join(python_blocks)
+        for item in python_block_must_not_regex:
+            total += 1
+            pattern = str(item)
+            ok = False
+            error = None
+            try:
+                ok = re.search(pattern, code_texts) is None
+            except re.error as exc:
+                error = str(exc)
+                ok = False
+            details["python_block_must_not_regex"].append({
+                "value": pattern,
+                "ok": ok,
+                "error": error,
+            })
             if ok:
                 passed += 1
 

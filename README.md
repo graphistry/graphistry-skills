@@ -14,7 +14,7 @@ Strong frontier models often already know core Graphistry/PyGraphistry patterns 
 - `pygraphistry`: Python SDK router.
 - `pygraphistry-core`: auth, shaping, and first plot workflows.
 - `pygraphistry-visualization`: bindings/encodings/layout/privacy/share patterns.
-- `pygraphistry-gfql`: GFQL extraction/pattern workflows — chain-list syntax, Cypher strings, Let/DAG bindings, GRAPH constructors, remote execution.
+- `pygraphistry-gfql`: GFQL extraction/pattern workflows — chain-list syntax, Cypher strings, Let/DAG bindings, GRAPH constructors, engines, indexes, explain traces, remote execution.
 - `pygraphistry-ai`: embedding, UMAP/DBSCAN, anomaly workflows.
 - `pygraphistry-connectors`: connector/integration workflows.
 
@@ -144,12 +144,19 @@ Current checked-in benchmark packs show skills improving pass rates significantl
   - `skills=off`: 85.7% pass (6/7), avg score 0.92, avg `102.1s`
   - **No pass-rate delta.** Skills reached the same answers ~1.45x faster; both arms fail the same case. Kept as a regression harness, not as evidence of improvement.
   - Claude only (`codex` credits exhausted). An earlier +28.6pp figure for this pack was retracted after an agent under evaluation patched the installed library mid-sweep — see the report's methodology section.
+- GFQL 0.63.2 index/explain pack (`codex`, Fireworks `deepseek-v4p1-flash-1214`, low reasoning effort, deterministic grading, clean `graphistry==0.63.2`, 6 cases × 2):
+  - `skills=on`: **100% pass (6/6)**, avg score 1.00
+  - `skills=off`: **0% pass (0/6)**, avg score 0.58
+  - Single serial 12-cell run: five iterated development cases plus one reserved holdout run last (never tuned). Identical inline no-execution constraint both modes; native skill copy in read-only isolated workspaces; deterministic `pass_bool` only.
+  - Separate functional execution check (not part of `pass_bool`): ON generated code ran clean under 0.63.2 (`RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`); OFF code failed on `SyntaxError` before execution.
+  - Not comparable to earlier packs: different model, effort, journey, and grading mode. An earlier diagnostic pilot used different checks/prompts/effort — no before/after causal claim.
 
 See:
 - [benchmarks/reports/2026-03-01-baseline-isolation-sweep.md](benchmarks/reports/2026-03-01-baseline-isolation-sweep.md) - PyGraphistry suite benchmark
 - [benchmarks/reports/2026-03-07-rest-phase2-full-sweep.md](benchmarks/reports/2026-03-07-rest-phase2-full-sweep.md) - REST suite benchmark
 - [benchmarks/reports/2026-03-21-gfql-expansion.md](benchmarks/reports/2026-03-21-gfql-expansion.md) - GFQL expansion benchmark
 - [benchmarks/reports/2026-07-25-gfql-polars-engines.md](benchmarks/reports/2026-07-25-gfql-polars-engines.md) - GFQL Polars engine benchmark
+- [benchmarks/reports/2026-12-29-gfql-0632-index-explain.md](benchmarks/reports/2026-12-29-gfql-0632-index-explain.md) - GFQL 0.63.2 index/explain benchmark
 - [benchmarks/README.md](benchmarks/README.md) - full benchmark pack history
 
 ## Docs

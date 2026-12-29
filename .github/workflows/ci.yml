@@ -28,6 +28,12 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/validate_skills.py
 
+      - name: Validate eval deterministic checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/validate_eval_checks.py
+
       - name: Validate public benchmark artifacts
         shell: bash
         run: |

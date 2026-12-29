@@ -32,6 +32,7 @@ Optional (for OTel trace capture + inspection):
 
 ```bash
 python3 scripts/ci/validate_skills.py
+python3 scripts/ci/validate_eval_checks.py
 ./bin/evals/codex-skills-smoke.sh
 ./bin/evals/claude-skills-smoke.sh
 ```
@@ -205,6 +206,25 @@ OUT="/tmp/graphistry_skills_oracle_smoke_$(date +%Y%m%d-%H%M%S)"
 ```
 
 Hybrid grading (deterministic + oracle conjunction) is enabled via `--grading hybrid`.
+
+### Deterministic check fields
+
+Each case's `checks` object supports:
+
+- `must_contain` / `must_not_contain`: literal substring checks over the full response.
+- `regex` / `must_not_regex`: regex checks over the full response (prose + code).
+- `python_block_must_not_regex`: regex exclusions applied to extracted code blocks: fenced
+  `python` and `py` blocks are collected; if neither language fence is present, the check falls
+  back to any fenced block. Use this for fabricated-API or guessed-key guards so corrective prose
+  (for example "do not use `schema_mode=`") is still allowed while actual code usage fails. An
+  invalid pattern fails closed (counts as failed with an `error` detail).
+- `python_block`, `python_ast_parse`, `python_ast_calls`, `python_ast_call_kwargs`: structural
+  checks on the first extracted code block (same `python`/`py`/any-fence order as above).
+- `max_lines` / `min_lines`: non-empty line guardrails.
+
+After editing journey checks, run `python3 scripts/ci/validate_eval_checks.py`. It exercises positive,
+negative, corrective-prose, multi-block, invalid-regex, and single-defect controls without a model
+call, network access, or a pygraphistry install.
 
 ## Sweep Recipes
 

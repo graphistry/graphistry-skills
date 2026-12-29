@@ -3,6 +3,14 @@
 Checked-in benchmark artifacts for skills/eval regression tracking.
 
 ## Latest Checked-in Packs
+- GFQL 0.63.2 index/explain pack (2026-12-29, `codex` Fireworks `deepseek-v4p1-flash-1214`, low effort, deterministic grading, clean `graphistry==0.63.2`):
+  - Data: `data/2026-12-29-gfql-0632-index-explain`
+  - Report: `reports/2026-12-29-gfql-0632-index-explain.md`
+  - Skills ON: 100% pass (6/6), avg score 1.00; Skills OFF: 0% pass (0/6), avg score 0.58 — **+100pp**
+  - Single serial 12-cell run: five iterated development cases plus one reserved holdout run last (never tuned); identical inline no-execution constraint both modes; native skill copy in read-only isolated workspaces; deterministic `pass_bool` only
+  - Separate functional execution check (not part of `pass_bool`): ON code ran clean under clean 0.63.2 (`RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`); OFF code failed on `SyntaxError` before execution
+  - Environment/skill/journey SHA-256 verified before and after; 0 harness errors, 0 off-mode commands. Latency is a single observation, not a performance claim
+  - Not comparable to earlier packs (different model, effort, journey, and deterministic-only grading); earlier diagnostic pilot used different checks/prompts/effort — no before/after causal claim
 - Per-skill evals pack (2026-07-25, Claude **sonnet-5**, released `graphistry==0.58.0`):
   - Data: `data/2026-07-25-per-skill-evals`
   - Report: `reports/2026-07-25-per-skill-evals.md`

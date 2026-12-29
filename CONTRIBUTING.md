@@ -20,6 +20,7 @@ Run before opening a PR:
 
 ```bash
 python3 scripts/ci/validate_skills.py
+python3 scripts/ci/validate_eval_checks.py
 ./bin/evals/codex-skills-smoke.sh
 ./bin/evals/claude-skills-smoke.sh
 ```

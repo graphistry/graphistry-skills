@@ -1,0 +1,360 @@
+{
+  "id": "pygraphistry_gfql_0632_index_explain_v1",
+  "description": "PyGraphistry 0.63.2 GFQL index and explain journey: public index lifecycle and seeded Cypher usage, force behavior on un-coverable queries, local explain errors/steps/privacy and optional Polars engine plans, schema strictness vs call-mode strictness, auto fallback vs explicit engine, one tiny functional index example, and a reserved fresh holdout.",
+  "eval_intent": "realistic_capability",
+  "tags": [
+    "pygraphistry",
+    "gfql",
+    "indexes",
+    "explain",
+    "polars",
+    "skills-expansion"
+  ],
+  "holdout_case_ids": [
+    "gfql_0632_holdout_seeded_auto_boundary"
+  ],
+  "holdout_note": "The holdout case is reserved for final post-tuning paired evaluation; exclude it from iterative tuning runs and run it once in the final fixed matrix.",
+  "cases": [
+    {
+      "id": "gfql_0632_seeded_index_lifecycle",
+      "prompt": "On PyGraphistry 0.63.2 with Polars DataFrames, write one compact runnable Python block for a 60-node ring graph (ids 0..59; directed edges 0->1, ..., 58->59, 59->0). Build standard indexes for the Polars engine, run a seeded Cypher query for node 0 with an alias-qualified node-id predicate, inspect the local explain report's error field, index-use flag, and per-step trace, and demonstrate a policy-off scan baseline after checking its error field. Then rebind a copied edges frame, show which indexes became invalid, rebuild, and briefly explain what that invalidation does and does not imply.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_index_all",
+          "gfql_explain",
+          "show_indexes"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "index_policy",
+            "value": "off"
+          }
+        ],
+        "regex": [
+          "(?i)MATCH\\s*\\(\\s*[A-Za-z_]\\w*\\b",
+          "(?i)WHERE\\s+[A-Za-z_]\\w*\\.id\\b",
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
+          "(?i)\\.edges\\s*\\(",
+          "(?is)gfql_index_all\\s*\\(.*\\.edges\\s*\\(.*show_indexes\\s*\\(.*(?:drop_index\\s*\\(|gfql_index_all\\s*\\()",
+          "(?i)(?:not\\s+[A-Za-z_]\\w*\\s*\\[\\s*['\\\"]used_index['\\\"]\\s*\\]|[A-Za-z_]\\w*\\s*\\[\\s*['\\\"]used_index['\\\"]\\s*\\]\\s*(?:is|==)\\s*False)"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "must_not_regex": [
+          "(?i)WHERE\\s+id\\b"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Builds a 60-node Polars ring graph and calls gfql_index_all for the Polars engine.",
+          "Runs a seeded Cypher query from node 0 with an alias-qualified m.id predicate rather than bare id.",
+          "Uses gfql_explain and reads report['error'], report['used_index'], and report['steps'] without attribute-style access on the result.",
+          "Rebinds a copied edges frame, inspects show_indexes validity/usability for affected indexes without claiming every route or the whole query must scan, and rebuilds the indexes."
+        ],
+        "forbidden_concepts": [
+          "Claims one unusable index forces every route or the entire query to scan",
+          "Accesses explain steps as gfql_explain().steps or uses bare WHERE id",
+          "Claims gfql_index_all automatically builds property or typed indexes"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_force_uncoverable_scan",
+      "prompt": "In PyGraphistry 0.63.2, a seeded variable-length Cypher query `MATCH (m {id: 0})-[*1..2]->(p) RETURN p.id AS pid` is not index-coverable. Write a tiny Polars code block using the explain API with the force index policy that checks the report error before asserting the actual index-use result and the stable decision code from the returned report, and read the per-step trace. Briefly explain why force still scans and what one unusable index does and does not imply about the whole query.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_explain"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "index_policy",
+            "value": "force"
+          }
+        ],
+        "regex": [
+          "(?i)MATCH\\s*\\(\\s*m\\s*\\{\\s*id\\s*:\\s*0\\s*\\}\\)\\s*-\\s*\\[\\s*\\*\\s*1\\s*\\.\\.\\s*2\\s*\\]",
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]",
+          "(?i)(not\\s+[A-Za-z_]\\w*\\s*\\[\\s*['\"]used_index['\"]\\s*\\]|[A-Za-z_]\\w*\\s*\\[\\s*['\"]used_index['\"]\\s*\\]\\s*(?:is|==)\\s*False)",
+          "not_index_coverable",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)assert\\s+[^\\n]*\\[\\s*['\\\"]used_index['\\\"]\\s*\\]\\s*(?:is|==)\\s*True",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Calls gfql_explain with engine='polars' and index_policy='force' on the variable-length query.",
+          "Asserts report['used_index'] is False and the stable decision code is not_index_coverable (or otherwise not index_selected), and reads report['steps'].",
+          "Explains that force bypasses only the cost gate for coverable queries; un-coverable shapes still scan and results never change.",
+          "Does not claim one unusable index forces the entire query to scan or that force guarantees index use."
+        ],
+        "forbidden_concepts": [
+          "Claims index_policy='force' guarantees index use for an un-coverable query or raises instead of scanning",
+          "Claims one unusable index forces the entire query to scan",
+          "Accesses explain steps as gfql_explain().steps"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_explain_errors_privacy_plans",
+      "prompt": "You need to debug a local Polars GFQL query with PyGraphistry 0.63.2's explain API. Show a small code block that requests optional Polars engine-plan capture on a local graph, and explain how invalid queries surface in the report, where the per-step trace lives, which three extra keys appear only with plan capture, when the plan list may be empty, and the local-only/privacy caveats (remote graph/shape calls do not return this report, and plan text may expose paths or filter values).",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_explain"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "include_engine_plans",
+            "value": true
+          }
+        ],
+        "regex": [
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
+          "engine_plans",
+          "total_ms",
+          "collect_ms",
+          "(?i)(local|locally)",
+          "(?i)remote",
+          "(?i)(path|filter|privacy|private|review|share)"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Calls gfql_explain with include_engine_plans=True and engine='polars' on a local graph.",
+          "Explains that query exceptions are captured in report['error'] instead of being raised and points to report['steps'] for the per-step trace.",
+          "Names engine_plans, total_ms, and collect_ms as the three keys added only with plan capture; notes engine_plans may be empty for pandas/cuDF or eager indexed Polars queries and that an engine label is not proof of GPU execution.",
+          "States the report is local-only (remote graph/shape calls return no such report) and that plan text may expose paths or filter values and should be reviewed before sharing."
+        ],
+        "forbidden_concepts": [
+          "Claims include_engine_plans is required to get report['steps'] or that engine_plans is always non-empty",
+          "Claims gfql_explain returns a report from remote graph or shape endpoints",
+          "Claims a polars-gpu plan label proves every operator ran on GPU",
+          "Accesses explain steps as gfql_explain().steps"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_schema_call_strictness_auto",
+      "prompt": "In PyGraphistry 0.63.2, a teammate wants two different failures: unknown Cypher labels/properties should fail loudly, and whole-graph analytics under a Polars engine should refuse off-engine pandas bridging. Explain which control handles each, show a tiny Python snippet configuring the strictest schema handling on a gfql call and the strict call-mode setting, and compare engine='auto' with explicit engine='polars' when a Polars graph hits an unsupported query shape. Mention the CI environment-variable equivalent for call mode and do not conflate the two strictness concepts.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql",
+          "set_call_mode"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql",
+            "kw": "strict"
+          }
+        ],
+        "regex": [
+          "(?i)strict\\s*=\\s*(?:['\"]strict['\"]|True)",
+          "set_call_mode\\s*\\(\\s*['\"]strict['\"]\\s*\\)",
+          "GFQL_POLARS_CALL_MODE",
+          "(?i)\\bauto\\b",
+          "(?i)(fallback|fall back|pandas)",
+          "(?i)engine\\s*=\\s*['\"]polars['\"]",
+          "(?i)(NotImplementedError|fail|raise)"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "silent CPU fallback"
+        ],
+        "must_not_regex": [
+          "(?i)strict\\s*=\\s*(?:['\\\"]quiet['\\\"]|False)"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\bschema_mode\\s*=",
+          "(?i)\\bregister\\s*\\([^)]*\\bcall_mode\\s*=",
+          "(?i)\\bengines\\s*=",
+          "(?i)\\bgfql\\s*\\([^)]*\\bcall_mode\\s*=",
+          "(?i)\\bGRAPHISTRY_CALL_MODE\\b",
+          "(?i)\\bgraphistry\\s*\\.\\s*set_call_mode\\b"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Explains that gfql(..., strict='strict') (or strict=True) controls absent label/property/schema strictness, with 'warn' as the default and 'quiet' suppressing warnings.",
+          "Explains that set_call_mode('strict') / GFQL_POLARS_CALL_MODE controls off-engine whole-graph call() analytic bridging under Polars and causes NotImplementedError rather than a pandas bridge, with no per-call call_mode kwarg.",
+          "States that engine='auto' tries Polars first for all-Polars frames and may fall back to pandas on unsupported shapes, while explicit engine='polars' requires native execution and fails fast.",
+          "Does not conflate schema strictness with call mode."
+        ],
+        "forbidden_concepts": [
+          "Claims gfql(strict=...) controls off-engine analytic bridging or call_mode",
+          "Claims engine='auto' always resolves a Polars input graph to pandas",
+          "Claims gfql() has no strict= argument"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_functional_tiny_index_explain",
+      "prompt": "Reply with the complete program inline in a single ```python code block in your message. It must run offline with PyGraphistry 0.63.2 and polars installed, use no auth or upload, and build a 60-node ring graph from Polars DataFrames: node ids 0..59 and directed edges 0->1, ..., 58->59, 59->0. Build standard indexes for the Polars engine, run a seeded Cypher query for node 0 with an alias-qualified node-id predicate, and run the same query through an explain report. Assert the report has no error, reports index use, and exposes a list in its steps field. Print exactly three lines, using a single space after each colon: `RESULT_COUNT: <result node count>`, `USED_INDEX: <report index-use flag>`, and `STEPS_TYPE: <Python type name of the steps value>`. Use an alias-qualified node-id predicate and ordinary mapping access for the explain report.",
+      "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql_index_all",
+          "gfql_explain",
+          "gfql",
+          "print"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql",
+            "kw": "engine",
+            "value": "polars"
+          },
+          {
+            "call": "gfql_explain",
+            "kw": "engine",
+            "value": "polars"
+          }
+        ],
+        "regex": [
+          "(?i)MATCH\\s*\\(\\s*[A-Za-z_]\\w*\\b",
+          "(?i)WHERE\\s+[A-Za-z_]\\w*\\.id\\b",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
+          "RESULT_COUNT:",
+          "USED_INDEX:",
+          "STEPS_TYPE:"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ],
+        "must_not_regex": [
+          "(?i)WHERE\\s+id\\b"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b"
+        ]
+      },
+      "functional": {
+        "enabled": true,
+        "expect_no_exception": true,
+        "expect_output_contains": "USED_INDEX: True",
+        "expect_result_nodes_gt": 0
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Builds a self-contained 60-node ring graph from Polars DataFrames and calls gfql_index_all for Polars.",
+          "Runs a seeded Cypher query with an alias-qualified m.id predicate and explicit engine='polars'.",
+          "Calls gfql_explain with engine='polars', asserts report['error'] is None, report['used_index'] is True, and report['steps'] is a list.",
+          "Prints RESULT_COUNT, USED_INDEX, and STEPS_TYPE exactly as requested."
+        ],
+        "forbidden_concepts": [
+          "Uses bare WHERE id or accesses steps through gfql_explain().steps",
+          "Converts the result to pandas or silently labels pandas execution as Polars"
+        ]
+      }
+    },
+    {
+      "id": "gfql_0632_holdout_seeded_auto_boundary",
+      "holdout": true,
+      "prompt": "PyGraphistry 0.63.2 support question: a Polars graph has resident indexes and a seeded Cypher query. After the team swapped in a copied edges frame, the query still returns the same rows but the explain report no longer shows index use. Separately, a new query shape works on pandas but returns pandas frames from an unqualified GFQL call without an explicit engine. Explain what happened in both cases, show the smallest commands to inspect the index table and the explain report's trace and error, repair the index lifecycle without mislabeling the engine, and state why explicit Polars is the fail-fast choice. Answer inline; no files.",
+      "checks": {
+        "regex": [
+          "show_indexes",
+          "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
+          "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
+          "(?i)(drop_index|gfql_index_all)",
+          "(?i)(stale|rebind|invalid|valid)",
+          "(?i)\\bauto\\b",
+          "(?i)(fallback|pandas)",
+          "(?i)engine\\s*=\\s*['\"]polars['\"]",
+          "(?i)(unsupported|NotImplementedError)"
+        ],
+        "must_not_contain": [
+          "EXAMPLE_USERNAME_LITERAL",
+          "EXAMPLE_PASSWORD_LITERAL",
+          "gfql_explain().steps"
+        ]
+      },
+      "oracle": {
+        "enabled": true,
+        "min_score": 0.8,
+        "rubric": [
+          "Explains that rebinding a replacement edges frame invalidates the edge indexes while query results stay the same, and shows show_indexes plus drop_index/gfql_index_all recovery.",
+          "Explains that engine='auto' tried Polars first and fell back to pandas because the query shape was unsupported, while explicit engine='polars' requires native execution and fails fast rather than misreporting pandas as Polars.",
+          "Points to report['steps'] and report['error'] for route/diagnostic inspection.",
+          "Does not claim one stale/unusable index forces a blanket scan or recommend converting pandas output back to Polars as the fix."
+        ],
+        "forbidden_concepts": [
+          "Claims engine='auto' always resolves a Polars input graph to pandas even for supported queries",
+          "Claims one stale or unusable index forces the entire query to scan",
+          "Recommends converting the pandas result back into Polars instead of fixing or labeling execution",
+          "Accesses explain steps as gfql_explain().steps"
+        ]
+      }
+    }
+  ]
+}
