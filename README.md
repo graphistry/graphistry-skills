@@ -148,8 +148,9 @@ Current checked-in benchmark packs show skills improving pass rates significantl
   - `skills=on`: **100% pass (6/6)**, avg score 1.00
   - `skills=off`: **0% pass (0/6)**, avg score 0.58
   - Single serial 12-cell run: five iterated development cases plus one reserved holdout run last (never tuned). Identical inline no-execution constraint both modes; native skill copy in read-only isolated workspaces; deterministic `pass_bool` only.
-  - Separate functional execution check (not part of `pass_bool`): ON generated code ran clean under 0.63.2 (`RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`); OFF code failed on `SyntaxError` before execution.
-  - Not comparable to earlier packs: different model, effort, journey, and grading mode. An earlier diagnostic pilot used different checks/prompts/effort — no before/after causal claim.
+  - Generation ran with no importable `graphistry` package (read-only skill workspace; isolated, configured `CODEX_HOME`); the read-only `graphistry==0.63.2` source tree was used only for the independent functional check.
+  - Separate functional execution check (not part of `pass_bool`): ON generated code ran clean under the read-only 0.63.2 tree (`RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`); OFF code failed on `SyntaxError` before execution.
+  - Not comparable to earlier packs: different model, effort, journey, and grading mode. An earlier diagnostic pilot used different checks/prompts/effort — no before/after causal claim. Full hashes, derivation, and a portable replay recipe are in the report.
 
 See:
 - [benchmarks/reports/2026-03-01-baseline-isolation-sweep.md](benchmarks/reports/2026-03-01-baseline-isolation-sweep.md) - PyGraphistry suite benchmark
