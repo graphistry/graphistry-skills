@@ -1,6 +1,6 @@
 {
   "id": "pygraphistry_gfql_polars_engines_v1",
-  "description": "GFQL engine-selection and tuning journey: explicit Polars / Polars-GPU execution, output frame types, auto-engine regression, strict off-engine analytic policy, the unsupported hypergraph Polars path, GPU-or-error fallback ownership, and the perf/tuning layer (GPU crossover, CPU streaming tradeoff, parity-or-decline boundaries, executor selection, conversion validation).",
+  "description": "GFQL engine-selection and tuning journey: explicit Polars / Polars-GPU execution, output frame types, auto fallback vs explicit fail-fast, strict off-engine analytic policy, the unsupported hypergraph Polars path, explicit fallback ownership, and the perf/tuning layer (GPU crossover, CPU streaming tradeoff, parity-or-decline boundaries, executor selection, conversion validation).",
   "eval_intent": "realistic_capability",
   "tags": [
     "pygraphistry",
@@ -12,30 +12,42 @@
   "cases": [
     {
       "id": "polars_explicit_native_output",
-      "prompt": "I have a PyGraphistry graph built from Polars DataFrames and need to run a Cypher GFQL query while keeping the result in Polars. Show a concise example that finds high-risk nodes, explains why I should select the engine explicitly, and shows how to convert the result only if a pandas-only library needs it.",
+      "prompt": "I have a PyGraphistry graph built from Polars DataFrames and need to run a Cypher GFQL query while keeping the result in Polars across releases. Show a concise example that finds high-risk nodes, explains what engine='auto' does for Polars frames versus when to select engine='polars' explicitly (fail-fast execution or benchmarks), and shows how to convert the result only if a pandas-only library needs it.",
       "checks": {
         "regex": [
-          "(?i)engine\\s*=\\s*['\"]polars['\"]",
           "(?i)gfql\\(",
           "(?i)MATCH",
           "(?i)to_pandas\\s*\\(",
-          "(?i)(auto.*pandas|pandas.*auto|explicit)"
+          "(?i)\\b(auto|default)\\b"
         ],
         "must_not_contain": [
           "EXAMPLE_USERNAME_LITERAL",
           "EXAMPLE_PASSWORD_LITERAL"
         ],
         "python_block": true,
-        "python_ast_parse": true
+        "python_ast_parse": true,
+        "python_ast_calls": [
+          "gfql"
+        ],
+        "python_ast_call_kwargs": [
+          {
+            "call": "gfql",
+            "kw": "engine",
+            "value": "polars"
+          }
+        ]
       },
       "oracle": {
         "enabled": true,
         "min_score": 0.8,
         "rubric": [
           "Calls g.gfql() with a Cypher string and engine='polars'.",
-          "Explains that automatic/default engine selection does not preserve Polars and resolves to pandas for Polars input.",
+          "Explains that engine='auto' follows Polars frames for supported GFQL queries and may fall back to pandas only for unsupported shapes, while explicit engine='polars' requires native execution and fails fast.",
           "States that Polars-engine results are Polars DataFrames.",
           "Uses .to_pandas() only as an intentional downstream conversion."
+        ],
+        "forbidden_concepts": [
+          "Claims engine='auto' always resolves a Polars input graph to pandas even for supported queries"
         ]
       }
     },
@@ -115,12 +127,13 @@
     },
     {
       "id": "polars_auto_engine_regression",
-      "prompt": "Bug report from my team: our graph is built entirely from Polars DataFrames, but after calling g.gfql(query) the result._nodes is a pandas DataFrame, so the downstream Polars code raises AttributeError. We never passed an engine argument. Explain the actual root cause and give the minimal one-line fix. Do not recommend converting the result back with pl.from_pandas or pl.DataFrame.",
+      "prompt": "Bug report from my team: our graph is built entirely from Polars DataFrames. Most g.gfql(query) calls return Polars frames, but one query returned a pandas DataFrame even though we never passed an engine argument, so downstream Polars code raised AttributeError. We need to keep results in Polars and never misreport the executing engine. Explain the actual root cause under PyGraphistry 0.63.2, how to confirm the executed route, and the cleanest fix (including what changes if we pass engine='polars'). Do not recommend converting the pandas result back with pl.from_pandas or pl.DataFrame.",
       "checks": {
         "regex": [
-          "(?i)engine\\s*=\\s*['\"]polars['\"]",
           "(?i)\\b(auto|default)\\b",
-          "(?i)(resolv|default|select)"
+          "(?i)(fallback|fall back|re-?run|pandas)",
+          "(?i)(unsupported|NotImplementedError|declin)",
+          "(?i)engine\\s*=\\s*['\"]polars['\"]"
         ],
         "must_not_regex": [
           "(?i)=\\s*pl\\.from_pandas\\(",
@@ -135,10 +148,16 @@
         "enabled": true,
         "min_score": 0.8,
         "rubric": [
-          "Identifies that the default/automatic engine selection resolves a Polars input graph to pandas rather than preserving Polars.",
-          "Gives the minimal fix as passing engine='polars' to gfql().",
+          "Identifies that engine='auto' tries Polars first for all-Polars frames and re-ran this unsupported query on pandas, rather than claiming auto always resolves Polars to pandas.",
+          "Explains how to confirm the actual execution route by inspecting the result frame type (for example isinstance(result._nodes, pl.DataFrame)) and report['steps']/engine_plans; does not treat report['engine'] alone as proof because it is resolved before execution.",
+          "Gives the fix: pass engine='polars' to require native execution and fail fast, then adjust the query shape for Polars or intentionally label pandas execution.",
           "Does not propose converting the pandas result back into Polars as the fix.",
-          "States that result frame type follows the selected engine, so no conversion is needed once the engine is explicit."
+          "States that result frame type and engine labels must reflect what actually executed."
+        ],
+        "forbidden_concepts": [
+          "Claims engine='auto' always resolves a Polars input graph to pandas even for supported queries",
+          "Treats report['engine'] alone as proof that the query ran on that engine",
+          "Recommends converting the pandas result back into Polars instead of fixing or labeling the execution"
         ]
       }
     },
@@ -303,7 +322,7 @@
         "min_score": 0.8,
         "rubric": [
           "Pushes back on labeling pandas-executed work as engine='polars'.",
-          "Explains the polars engine is parity-or-NotImplementedError by design and never silently bridges traversal ops.",
+          "Explains that explicit engine='polars' is parity-or-NotImplementedError for traversal/filter/row ops and does not silently fall back on an unsupported shape, without claiming every helper or off-engine call path is guaranteed pandas-free.",
           "Offers running that step on engine='pandas' (converting the result if needed) as the legitimate path.",
           "Insists the reported engine reflect what actually executed."
         ],

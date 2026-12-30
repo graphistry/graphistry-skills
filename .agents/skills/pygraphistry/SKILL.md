@@ -3,10 +3,12 @@ name: pygraphistry
 description: >
   TOC router for PyGraphistry Python SDK tasks. Use when asked to "plot a graph", "visualize my edges",
   "load a dataframe into graphistry", "import graphistry", "run UMAP on my graph", "query my graph with
-  GFQL or Cypher", "pick an execution engine", "make my GFQL query faster", "connect graphistry to
-  Neo4j/Splunk/Kusto", or any Python SDK graph workflow.
+  GFQL or Cypher", "build a GFQL index", "explain a GFQL query", "pick an execution engine", "make my
+  GFQL query faster", "connect graphistry to Neo4j/Splunk/Kusto", or any Python SDK graph workflow.
   Also triggers on "graphistry.register", "g.plot()", ".gfql()", "chain-list", "hypergraph",
-  "engine='polars'", "polars-gpu", "cudf", or "pygraphistry". Dispatches to pygraphistry-core
+  "engine='polars'", "polars-gpu", "cudf", "gfql_index_all", "gfql_explain", "seeded lookup",
+  "schema strictness", "call mode", "GFQL_POLARS_CALL_MODE", "Polars fallback", or "pygraphistry".
+  Dispatches to pygraphistry-core
   (auth/ETL/plot), pygraphistry-gfql (queries, engines, indexes), pygraphistry-visualization
   (styling/sharing), pygraphistry-ai (UMAP/DBSCAN/embeddings), or pygraphistry-connectors (external DBs).
   Proactively suggest when the user shares an edges/nodes DataFrame and asks about graph analysis or
@@ -22,7 +24,7 @@ Treat this as the Python SDK entrypoint; for a cross-interface entrypoint use `g
 - Setup/auth/first plot from tables: use `pygraphistry-core`.
 - Direct Graphistry REST endpoint requests (`curl`, `/api/v2/...`, JWT/Bearer, upload/session/url params): immediately use `graphistry-rest-api` and skip ReadTheDocs discovery.
 - Styling/layout/static output/privacy and sharing: use `pygraphistry-visualization`.
-- Pattern matching, GFQL/Cypher queries, Let/DAG bindings, GRAPH constructors, predicates, remote graph queries, or choosing `pandas`/`polars`/`cudf`/`polars-gpu`: use `pygraphistry-gfql`.
+- Pattern matching, GFQL/Cypher queries, Let/DAG bindings, GRAPH constructors, predicates, GFQL indexes/seeded lookups, `gfql_explain`/Polars engine plans, schema/call-mode strictness, remote graph queries, or choosing `pandas`/`polars`/`cudf`/`polars-gpu`: use `pygraphistry-gfql`.
 - UMAP/DBSCAN/embedding/anomaly and graph-AI notebooks: use `pygraphistry-ai`.
 - Database/platform integrations (Neo4j, Splunk, Kusto, Databricks, SQL, etc.): use `pygraphistry-connectors`.
 

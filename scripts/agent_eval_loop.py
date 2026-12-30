@@ -1034,6 +1034,197 @@ def grade_trace_checks(
     return passed == total, score, details
 
 
+def _strip_python_docstrings(tree: ast.AST) -> ast.AST:
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = node.body
+            if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and isinstance(body[0].value.value, str):
+                node.body = body[1:]
+    return tree
+
+
+def _python_call_name(call: ast.Call) -> str | None:
+    func = call.func
+    return func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else None
+
+
+def _python_target_names(target: ast.AST) -> list[str]:
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for elt in target.elts for name in _python_target_names(elt)]
+    return [target.id] if isinstance(target, ast.Name) else []
+
+
+def _python_assignments(trees: list[ast.AST]) -> list[tuple[list[str], ast.AST]]:
+    out: list[tuple[list[str], ast.AST]] = []
+    for tree in trees:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign):
+                targets, rhs = node.targets, node.value
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets, rhs = [node.target], node.value
+            elif isinstance(node, ast.NamedExpr):
+                targets, rhs = [node.target], node.value
+            else:
+                continue
+            names = [name for target in targets for name in _python_target_names(target)]
+            if names:
+                out.append((names, rhs))
+    return out
+
+
+def _python_contains_call(node: ast.AST, call_expected: str) -> bool:
+    return any(isinstance(sub, ast.Call) and _python_call_name(sub) == call_expected for sub in ast.walk(node))
+
+
+def _python_bindings(trees: list[ast.AST], predicate: Any) -> set[str]:
+    assignments = _python_assignments(trees)
+    bound: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for names, rhs in assignments:
+            if predicate(rhs, bound):
+                for name in names:
+                    if name not in bound:
+                        bound.add(name)
+                        changed = True
+    shadowed = {
+        name
+        for names, rhs in assignments
+        if not predicate(rhs, bound)
+        for name in names
+        if name in bound
+    }
+    changed = True
+    while changed:
+        changed = False
+        for names, rhs in assignments:
+            if isinstance(rhs, ast.Name) and rhs.id in shadowed:
+                for name in names:
+                    if name in bound and name not in shadowed:
+                        shadowed.add(name)
+                        changed = True
+    return bound - shadowed
+
+
+def _python_explain_vars(trees: list[ast.AST], call_expected: str) -> set[str]:
+    return _python_bindings(
+        trees,
+        lambda rhs, bound: _python_contains_call(rhs, call_expected)
+        or (isinstance(rhs, ast.Name) and rhs.id in bound),
+    )
+
+
+def _python_is_explain_expr(node: ast.AST, explain_vars: set[str], call_expected: str) -> bool:
+    return (isinstance(node, ast.Name) and node.id in explain_vars) or (
+        isinstance(node, ast.Call) and _python_call_name(node) == call_expected
+    )
+
+
+def _python_str(node: ast.AST) -> str | None:
+    return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+
+def _python_is_decision_expr(node: ast.AST, key: str, explain_vars: set[str], decision_vars: set[str], call_expected: str) -> bool:
+    if isinstance(node, ast.Name) and node.id in decision_vars:
+        return True
+    if (
+        isinstance(node, ast.Subscript)
+        and _python_str(node.slice) == key
+        and _python_is_explain_expr(node.value, explain_vars, call_expected)
+    ):
+        return True
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "get"
+        and node.args
+        and _python_str(node.args[0]) == key
+        and _python_is_explain_expr(node.func.value, explain_vars, call_expected)
+    ):
+        return True
+    return False
+
+
+def _python_decision_vars(trees: list[ast.AST], key: str, explain_vars: set[str], call_expected: str) -> set[str]:
+    return _python_bindings(
+        trees,
+        lambda rhs, bound: _python_is_decision_expr(
+            rhs, key, explain_vars, bound, call_expected
+        ),
+    )
+
+
+def _python_decision_cmp(node: ast.AST, key: str, explain_vars: set[str], decision_vars: set[str], call_expected: str, expected: str, op_type: type[ast.cmpop]) -> bool:
+    if not (isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], op_type)):
+        return False
+    left, right = node.left, node.comparators[0]
+    return (
+        _python_is_decision_expr(left, key, explain_vars, decision_vars, call_expected)
+        and _python_str(right) == expected
+    ) or (
+        _python_is_decision_expr(right, key, explain_vars, decision_vars, call_expected)
+        and _python_str(left) == expected
+    )
+
+
+def _python_positive_eq(node: ast.AST, key: str, explain_vars: set[str], decision_vars: set[str], call_expected: str, expected: str) -> bool:
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return False
+    if isinstance(node, ast.BoolOp):
+        return isinstance(node.op, ast.And) and any(
+            _python_positive_eq(value, key, explain_vars, decision_vars, call_expected, expected)
+            for value in node.values
+        )
+    return _python_decision_cmp(node, key, explain_vars, decision_vars, call_expected, expected, ast.Eq)
+
+
+def _python_wrong_decision(node: ast.AST, key: str, explain_vars: set[str], decision_vars: set[str], call_expected: str, expected: str) -> bool:
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+        return _python_positive_eq(node.operand, key, explain_vars, decision_vars, call_expected, expected)
+    return _python_decision_cmp(
+        node, key, explain_vars, decision_vars, call_expected, expected, ast.NotEq
+    )
+
+
+def _python_fails(statements: list[ast.stmt]) -> bool:
+    for statement in statements:
+        if isinstance(statement, ast.Raise):
+            return True
+        if (
+            isinstance(statement, ast.Expr)
+            and isinstance(statement.value, ast.Call)
+            and _python_call_name(statement.value) in {"fail", "exit", "fatal"}
+        ):
+            return True
+    return False
+
+
+def _python_ordered_calls(trees: list[ast.Module]) -> list[tuple[tuple[int, int, int, int, int], str]]:
+    ordered: list[tuple[tuple[int, int, int, int, int], str]] = []
+    for block_idx, tree in enumerate(trees):
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = _python_call_name(node)
+            if not name:
+                continue
+            end_line = int(getattr(node, "end_lineno", getattr(node, "lineno", 0)) or 0)
+            end_col = int(getattr(node, "end_col_offset", getattr(node, "col_offset", 0)) or 0)
+            start_line = int(getattr(node, "lineno", 0) or 0)
+            start_col = int(getattr(node, "col_offset", 0) or 0)
+            # Chained calls share a start position; their end positions order inner
+            # calls before the outer call that consumes their result.
+            ordered.append(((block_idx, end_line, end_col, -start_line, -start_col), name))
+    return sorted(ordered)
+
+
+def _python_name_set(raw: Any) -> set[str]:
+    if isinstance(raw, list):
+        return {str(part) for part in raw if str(part)}
+    return {str(raw)} if raw else set()
+
+
 def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, float, dict[str, Any]]:
     details: dict[str, Any] = {
         "must_contain": [],
@@ -1043,9 +1234,13 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
         "max_lines": [],
         "min_lines": [],
         "python_block": [],
+        "python_block_must_not_regex": [],
         "python_ast_parse": [],
         "python_ast_calls": [],
         "python_ast_call_kwargs": [],
+        "python_ast_no_attr_on_call": [],
+        "python_ast_explain_decision": [],
+        "python_ast_call_order": [],
     }
 
     total = 0
@@ -1074,6 +1269,24 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
     python_blocks = extract_code_blocks(response_text, "python") + extract_code_blocks(response_text, "py")
     if not python_blocks:
         python_blocks = extract_code_blocks(response_text)
+    guard_matches = sorted(
+        (
+            (match.start(), match.group(1).strip())
+            for lang in ("python", "py")
+            for match in re.finditer(
+                rf"```{re.escape(lang)}\s*\n(.*?)```",
+                response_text,
+                re.IGNORECASE | re.DOTALL,
+            )
+            if match.group(1).strip()
+        ),
+        key=lambda item: item[0],
+    )
+    guard_python_blocks = (
+        [block for _, block in guard_matches]
+        if guard_matches
+        else extract_code_blocks(response_text)
+    )
     python_source = python_blocks[0] if python_blocks else ""
     parsed_tree: ast.AST | None = None
     parsed_error: str | None = None
@@ -1094,13 +1307,7 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
             parsed_error = str(exc)
             return False
 
-    def call_name(call_node: ast.Call) -> str | None:
-        func = call_node.func
-        if isinstance(func, ast.Name):
-            return func.id
-        if isinstance(func, ast.Attribute):
-            return func.attr
-        return None
+    call_name = _python_call_name
 
     def node_value(node: ast.AST) -> Any:
         try:
@@ -1114,6 +1321,36 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
                 except Exception:
                     return None
             return None
+
+    guard_trees: list[ast.Module] | None = None
+    guard_text: str | None = None
+    guard_error: str | None = None
+
+    def ensure_guard_blocks() -> tuple[list[ast.Module] | None, str | None, str | None]:
+        nonlocal guard_trees, guard_text, guard_error
+        if guard_error is not None:
+            return None, None, guard_error
+        if guard_trees is not None:
+            return guard_trees, guard_text, None
+        if not guard_python_blocks:
+            guard_error = "No non-empty Python code block found"
+            return None, None, guard_error
+        trees: list[ast.Module] = []
+        sources: list[str] = []
+        for idx, block in enumerate(guard_python_blocks, 1):
+            try:
+                tree = ast.parse(block)
+                stripped = _strip_python_docstrings(tree)
+                if not isinstance(stripped, ast.Module) or not stripped.body:
+                    raise ValueError("no executable statements")
+                sources.append(ast.unparse(stripped))
+            except Exception as exc:
+                guard_error = f"Malformed Python block {idx}: {exc}"
+                return None, None, guard_error
+            trees.append(stripped)
+        guard_trees = trees
+        guard_text = "\n\n".join(sources)
+        return guard_trees, guard_text, None
 
     must_contain = checks.get("must_contain") or []
     if isinstance(must_contain, list):
@@ -1164,6 +1401,145 @@ def grade_response(response_text: str, checks: dict[str, Any]) -> tuple[bool, fl
                 error = str(exc)
                 ok = False
             details["must_not_regex"].append({"value": pattern, "ok": ok, "error": error})
+            if ok:
+                passed += 1
+
+    python_block_must_not_regex = checks.get("python_block_must_not_regex") or []
+    if isinstance(python_block_must_not_regex, list):
+        _, guard_source, guard_err = (
+            ensure_guard_blocks() if python_block_must_not_regex else (None, None, None)
+        )
+        for item in python_block_must_not_regex:
+            total += 1
+            pattern = str(item)
+            ok = False
+            error = guard_err
+            if guard_err is None and guard_source is not None:
+                try:
+                    ok = re.search(pattern, guard_source) is None
+                except re.error as exc:
+                    error = str(exc)
+                    ok = False
+            details["python_block_must_not_regex"].append({
+                "value": pattern,
+                "ok": ok,
+                "error": error,
+            })
+            if ok:
+                passed += 1
+
+    no_attr_specs = checks.get("python_ast_no_attr_on_call") or []
+    if isinstance(no_attr_specs, list) and no_attr_specs:
+        check_trees, _, check_error = ensure_guard_blocks()
+        for item in no_attr_specs:
+            total += 1
+            spec = item if isinstance(item, dict) else {}
+            call_expected = str(spec.get("call") or "")
+            attrs = _python_name_set(spec.get("attrs"))
+            observed: list[str] = []
+            if check_error is None and check_trees is not None and call_expected and attrs:
+                explain_vars = _python_explain_vars(check_trees, call_expected)
+                observed = [
+                    f"{node.attr}@L{getattr(node, 'lineno', 0)}"
+                    for tree in check_trees
+                    for node in ast.walk(tree)
+                    if isinstance(node, ast.Attribute)
+                    and node.attr in attrs
+                    and _python_is_explain_expr(node.value, explain_vars, call_expected)
+                ]
+                error = None
+            else:
+                error = check_error or "Invalid python_ast_no_attr_on_call spec"
+            ok = not observed and error is None
+            details["python_ast_no_attr_on_call"].append({
+                "call": call_expected,
+                "attrs": sorted(attrs),
+                "observed": observed,
+                "ok": ok,
+                "error": error,
+            })
+            if ok:
+                passed += 1
+
+    decision_specs = checks.get("python_ast_explain_decision") or []
+    if isinstance(decision_specs, list) and decision_specs:
+        check_trees, _, check_error = ensure_guard_blocks()
+        for item in decision_specs:
+            total += 1
+            spec = item if isinstance(item, dict) else {}
+            call_expected = str(spec.get("call") or "")
+            key = str(spec.get("key") or "")
+            value = spec.get("value")
+            ok = False
+            error = check_error
+            if check_error is None and check_trees is not None and call_expected and key and isinstance(value, str):
+                explain_vars = _python_explain_vars(check_trees, call_expected)
+                decision_vars = _python_decision_vars(check_trees, key, explain_vars, call_expected)
+                ok = any(
+                    (
+                        isinstance(node, ast.Assert)
+                        and _python_positive_eq(node.test, key, explain_vars, decision_vars, call_expected, value)
+                    )
+                    or (
+                        isinstance(node, ast.If)
+                        and _python_wrong_decision(node.test, key, explain_vars, decision_vars, call_expected, value)
+                        and _python_fails(node.body)
+                    )
+                    for tree in check_trees
+                    for node in ast.walk(tree)
+                )
+                if not ok:
+                    error = "No positive explain decision_code assertion/guard"
+            elif check_error is None:
+                error = "Invalid python_ast_explain_decision spec"
+            details["python_ast_explain_decision"].append({
+                "call": call_expected,
+                "key": key,
+                "value": value,
+                "ok": ok,
+                "error": error,
+            })
+            if ok:
+                passed += 1
+
+    order_specs = checks.get("python_ast_call_order") or []
+    if isinstance(order_specs, list) and order_specs:
+        check_trees, _, check_error = ensure_guard_blocks()
+        calls = (
+            _python_ordered_calls(check_trees)
+            if check_error is None and check_trees is not None
+            else []
+        )
+        for item in order_specs:
+            total += 1
+            spec = item if isinstance(item, dict) else {}
+            earlier_names = _python_name_set(spec.get("earlier"))
+            later_names = _python_name_set(spec.get("later"))
+            ok = (
+                check_error is None
+                and check_trees is not None
+                and bool(earlier_names and later_names)
+                and any(
+                    prev < nxt
+                    for prev, prev_name in calls
+                    if prev_name in earlier_names
+                    for nxt, nxt_name in calls
+                    if nxt_name in later_names
+                )
+            )
+            error = check_error
+            if error is None and not ok:
+                error = (
+                    "Required call order not found"
+                    if earlier_names and later_names
+                    else "Invalid python_ast_call_order spec"
+                )
+            details["python_ast_call_order"].append({
+                "earlier": sorted(earlier_names),
+                "later": sorted(later_names),
+                "ok": ok,
+                "error": error,
+            })
             if ok:
                 passed += 1
 

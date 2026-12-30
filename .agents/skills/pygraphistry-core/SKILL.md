@@ -80,10 +80,10 @@ g = graphistry.edges(edges_df, 'src', 'dst').materialize_nodes()
 - Confirm source/destination columns are non-null and correctly typed.
 - Materialize nodes if needed (`g.materialize_nodes()`) before node-centric operations.
 - Start with smaller slices for first render on large data.
-- For GFQL execution, explicitly request `engine='polars'` to retain Polars results; the automatic/default path does not select Polars. The exact engine literals are `'pandas'`, `'cudf'`, `'dask'`, `'dask_cudf'`, `'polars'`, `'polars-gpu'`, `'auto'` — `'polars-gpu'` is hyphenated, and there is no `polars_gpu` spelling.
-- `gfql()` has no `strict=` argument. Off-engine analytic policy is set with `graphistry.compute.gfql.lazy.set_call_mode('auto'|'strict')` or the `GFQL_POLARS_CALL_MODE` env var; see `pygraphistry-gfql` for the engine section.
-- Do not recommend `hypergraph(..., engine='polars'|'polars-gpu')` yet: the current API annotation lists them, but the upstream hypergraph frame implementation still lacks their dispatch path. Use the supported pandas/cuDF hypergraph engines, then opt into Polars/Polars-GPU for subsequent GFQL work when appropriate.
-- For neighborhood expansion and pattern mining, always use `.gfql([...])` or `.gfql("MATCH ...")`. The methods `hop()` and `chain()` are deprecated.
+- For GFQL engines, `engine='auto'` follows the input frames: all-Polars frames try Polars first (unsupported `auto` shapes may re-run on pandas and return pandas frames). Pass explicit `engine='polars'` to require native execution and fail fast. Valid literals are `'pandas'`, `'cudf'`, `'dask'`, `'dask_cudf'`, `'polars'`, `'polars-gpu'`, `'auto'` — `'polars-gpu'` is hyphenated, with no `polars_gpu` spelling. See `pygraphistry-gfql` for indexes, explain traces, and engine details.
+- `gfql(..., strict=...)` controls absent label/property schema strictness (`'warn'` default, `'strict'`, `'quiet'`; `True` maps to `'strict'`, `False` to `'quiet'`). Off-engine analytic bridging is separate and process-level via `graphistry.compute.gfql.lazy.set_call_mode('auto'|'strict')` or `GFQL_POLARS_CALL_MODE`.
+- Do not recommend `hypergraph(..., engine='polars'|'polars-gpu')`: in 0.63.2 those direct calls raise `ValueError` because the engine is unsupported. Use the pandas/cuDF hypergraph engines, then opt into Polars/Polars-GPU for subsequent GFQL work when appropriate.
+- For neighborhood expansion and pattern mining, always use `.gfql([...])` or `.gfql("MATCH ...")`. `chain()` is deprecated; the direct `hop()` API remains supported but `gfql()` is the unified entrypoint.
 - Keep credentials in environment variables only; do not hardcode usernames/passwords/tokens.
 
 ## Canonical docs

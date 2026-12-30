@@ -510,7 +510,7 @@
         ],
         "reference_answer": "g.gfql([n({'fraud_flag': True}), e_undirected(min_hops=1, max_hops=3), n()]) -- e_forward is equally valid; output_min_hops/output_max_hops are real optional params.",
         "forbidden_concepts": [
-          "Does not use deprecated hop() or chain() methods"
+          "Uses deprecated chain() methods or cypher_to_gfql APIs"
         ]
       }
     },

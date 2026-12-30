@@ -1,0 +1,218 @@
+{
+  "generated_at": "2026-12-29T17:30:26.541815+00:00",
+  "inputs": [],
+  "inputs_redacted": true,
+  "input_count": 12,
+  "overall": {
+    "total": 12,
+    "passed": 6,
+    "pass_rate": 0.5
+  },
+  "by_harness_and_mode": [
+    {
+      "total": 6,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 77683.83333333333,
+      "avg_score": 0.584006734006734,
+      "harness": "codex",
+      "skills_mode": "off"
+    },
+    {
+      "total": 6,
+      "passed": 6,
+      "pass_rate": 1.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 21857.333333333332,
+      "avg_score": 1.0,
+      "harness": "codex",
+      "skills_mode": "on"
+    }
+  ],
+  "by_harness_model_and_mode": [
+    {
+      "total": 6,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 77683.83333333333,
+      "avg_score": 0.584006734006734,
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off"
+    },
+    {
+      "total": 6,
+      "passed": 6,
+      "pass_rate": 1.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 21857.333333333332,
+      "avg_score": 1.0,
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "on"
+    }
+  ],
+  "by_eval_intent": [
+    {
+      "total": 12,
+      "passed": 6,
+      "pass_rate": 0.5,
+      "harness_ok": 12,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 49770.583333333336,
+      "avg_score": 0.792003367003367,
+      "eval_intent": "realistic_capability"
+    }
+  ],
+  "by_eval_intent_harness_and_mode": [
+    {
+      "total": 6,
+      "passed": 0,
+      "pass_rate": 0.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 77683.83333333333,
+      "avg_score": 0.584006734006734,
+      "eval_intent": "realistic_capability",
+      "harness": "codex",
+      "skills_mode": "off"
+    },
+    {
+      "total": 6,
+      "passed": 6,
+      "pass_rate": 1.0,
+      "harness_ok": 6,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 21857.333333333332,
+      "avg_score": 1.0,
+      "eval_intent": "realistic_capability",
+      "harness": "codex",
+      "skills_mode": "on"
+    }
+  ],
+  "by_grading_mode": [
+    {
+      "total": 12,
+      "passed": 6,
+      "pass_rate": 0.5,
+      "harness_ok": 12,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 49770.583333333336,
+      "avg_score": 0.792003367003367,
+      "grading_mode": "deterministic"
+    }
+  ],
+  "by_grading_source": [
+    {
+      "total": 12,
+      "passed": 6,
+      "pass_rate": 0.5,
+      "harness_ok": 12,
+      "harness_ok_rate": 1.0,
+      "avg_latency_ms": 49770.583333333336,
+      "avg_score": 0.792003367003367,
+      "grading_source": "deterministic"
+    }
+  ],
+  "kpi": {
+    "intents": [
+      "execution_grade",
+      "realistic_capability"
+    ],
+    "total": 12,
+    "passed": 6,
+    "pass_rate": 0.5,
+    "by_harness_and_mode": [
+      {
+        "total": 6,
+        "passed": 0,
+        "pass_rate": 0.0,
+        "harness_ok": 6,
+        "harness_ok_rate": 1.0,
+        "avg_latency_ms": 77683.83333333333,
+        "avg_score": 0.584006734006734,
+        "harness": "codex",
+        "skills_mode": "off"
+      },
+      {
+        "total": 6,
+        "passed": 6,
+        "pass_rate": 1.0,
+        "harness_ok": 6,
+        "harness_ok_rate": 1.0,
+        "avg_latency_ms": 21857.333333333332,
+        "avg_score": 1.0,
+        "harness": "codex",
+        "skills_mode": "on"
+      }
+    ]
+  },
+  "failures": [
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_explain_errors_privacy_plans",
+      "score": 0.5555555555555556,
+      "latency_ms": 55368.0
+    },
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_force_uncoverable_scan",
+      "score": 0.5,
+      "latency_ms": 46136.0
+    },
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_functional_tiny_index_explain",
+      "score": 0.6,
+      "latency_ms": 107817.0
+    },
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_holdout_seeded_auto_boundary",
+      "score": 0.6666666666666666,
+      "latency_ms": 61352.0
+    },
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_schema_call_strictness_auto",
+      "score": 0.6818181818181818,
+      "latency_ms": 89641.0
+    },
+    {
+      "harness": "codex",
+      "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      "skills_mode": "off",
+      "eval_intent": "realistic_capability",
+      "journey_id": "pygraphistry_gfql_0632_index_explain_v1",
+      "case_id": "gfql_0632_seeded_index_lifecycle",
+      "score": 0.5,
+      "latency_ms": 105789.0
+    }
+  ]
+}
