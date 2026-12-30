@@ -1,6 +1,6 @@
 # GFQL engines — behavior, measurements, and decline boundaries
 
-Verified against PyGraphistry 0.63.2 (tag `2f1ec38303c5b42434ee87acc734236644d2fdce`).
+Verified against PyGraphistry 0.63.2.
 The decision rules live in `SKILL.md`; index and explain detail lives in `gfql-indexing.md`.
 
 ## Engine selection and `auto`
@@ -11,17 +11,30 @@ GFQL compute resolves `engine='auto'` from the input frames:
   `polars-gpu` when the process probe confirms a usable GPU stack.
 - With all-Polars frames, `auto` tries explicit `engine='polars'` first. If that raises
   `NotImplementedError`, `auto` re-runs the query on pandas and returns pandas frames.
-  With policy hooks, `auto` currently takes the pandas path.
-- With all-cuDF frames, `auto` may select `polars-gpu` when `cudf` + `cudf_polars` and a real
-  GPU collect succeed; it routes the result back to cuDF frames. Otherwise it uses the
-  legacy cuDF path.
-- Explicit `engine='polars'` requires native Polars: unsupported traversal/filter/row shapes
-  raise `NotImplementedError` rather than falling back. Use explicit engines for parity
-  checks and benchmarks, and record the actual result frame type.
-- `polars-gpu` requires RAPIDS plus `cudf_polars`. Plans submitted to the GPU target raise
-  when they are not GPU-executable, but other query stages may still use CPU operations.
-  A `polars-gpu` label alone does not prove every operator ran on device; use
-  `gfql_explain(..., include_engine_plans=True)` plus timing/memory evidence.
+  With non-`None` `policy=` hooks, `auto` currently takes the pandas path before trying
+  the Polars route (`_policied_auto_serves_via_pandas_until_the_polars_route_emits_hooks`).
+- With all-cuDF frames, `auto` may select `polars-gpu` when `cudf` + `cudf_polars` and a
+  real GPU collect succeed; it routes the result back to cuDF frames. Otherwise it uses
+  the legacy cuDF path.
+- Explicit `engine='polars'` requires native Polars for traversal/filter/row shapes:
+  unsupported shapes raise `NotImplementedError` rather than falling back. A successful
+  explicit run is still **not proof that no pandas work occurred** in 0.63.2:
+  - an edges-only graph on a multi-alias/Cypher binding path may call
+    `materialize_nodes()` without an explicit engine; its input-engine resolution maps
+    Polars to pandas and can convert the edge table through pandas and back;
+  - `policy=` hooks on `engine='auto'` take the pandas path (above);
+  - whole-graph `call()` analytics without a native Polars implementation bridge under
+    `call_mode='auto'` unless strict;
+  - direct or Cypher-level procedure paths can choose their own backend outside the
+    traversal/row pipeline.
+  For the strictest Polars run, bind both `.nodes(...)` and `.edges(...)` explicitly, pass
+  `engine='polars'`, keep `policy=None`, set `set_call_mode('strict')` around non-native
+  `call()` analytics, and still verify the actual result frames.
+- `polars-gpu` requires RAPIDS plus `cudf_polars`. `'polars'` and `'polars-gpu'` are one
+  lazy engine with two collect targets (plan once, collect once); host-to-device upload is
+  paid per collect, so repeated eager per-op collection is the GPU pitfall. A
+  `polars-gpu` label in `engine_plans` is the requested collect mode, not proof that every
+  operator ran on device; verify with `cudf_polars` execution evidence and timing/memory.
 - Valid engine literals are exactly `'pandas'`, `'cudf'`, `'dask'`, `'dask_cudf'`,
   `'polars'`, `'polars-gpu'`, and `'auto'`. `polars_gpu` is not an engine.
 - Result frames follow the resolved engine: Polars for `polars`/`polars-gpu`, cuDF for
@@ -68,7 +81,9 @@ regression — on small/interactive sizes, so the explicit override defaults off
 Separately, on Polars 2.2+ GFQL auto-selects streaming for a grouped-count row finish once
 the resident edge graph reaches 3,000,000 rows below 24 threads or 1,000,000 rows at 24+
 threads. Override with `set_cpu_row_finish_streaming_min_edge_rows('group-count', n)`.
-`gfql_explain(..., include_engine_plans=True)` reports the chosen collect engine.
+`gfql_explain(..., include_engine_plans=True)` reports the chosen collect engine. The collect
+policy is version-gated (source records verified Polars 2.0+/2.2+ behavior), so record Polars
+versions and re-measure after upgrades.
 
 ### Index
 
@@ -77,20 +92,39 @@ Seeded chain query on 200k nodes / 1.6M edges, polars: **8.90ms → 1.68ms (5.3x
 and native chains now also have indexed paths in 0.63.2. Measure the shape and verify the
 path with `gfql_explain()`; details live in `gfql-indexing.md`.
 
+### Measurement hygiene
+
+- Report exact `graphistry`, `polars`, `cudf`, `cudf_polars`, and CUDA versions with any timing;
+  Polars collect behavior and GPU availability are version-dependent.
+- Use fresh-process AB/BA pairing and alternate engine order across repeated cells; do not infer
+  a query delta from one fixed ON→OFF order.
+- Do not subtract cumulative process `VmHWM`/`ru_maxrss` peaks when setup or index build can
+  dominate; record setup and query phases separately.
+- For GPU claims, require `cudf_polars` execution evidence plus timing/memory—not just an
+  `engine_plans` label. Split solver time from wrapper/setup time for off-engine analytics.
+
 ## Explain and Polars plans
 
 `g.gfql_explain(query, index_policy='use', engine='auto', include_engine_plans=False)`
-executes the query locally under a trace. It reports `used_index`, `resident_indexes`,
-`steps`, `decision_code`, `decision_reason`, cost estimates, and `error`. With
-`include_engine_plans=True`, local `polars` and `polars-gpu` runs also return
-`engine_plans`, `total_ms`, and `collect_ms`. See `gfql-indexing.md` for the full field
-inventory and caveats.
+executes the query locally under a trace (like SQL `EXPLAIN ANALYZE`); it is not a dry run.
+It reports `used_index`, `resident_indexes`, `steps`, `decision_code`, `decision_reason`,
+cost estimates, and `error`. With `include_engine_plans=True`, local `polars` and
+`polars-gpu` runs also return `engine_plans`, `total_ms`, and `collect_ms`. See
+`gfql-indexing.md` for the full field inventory and caveats.
+
+`report['engine']` is resolved from the input/request before execution; it does not prove
+which engine ran if `auto` falls back. To verify the actual engine, execute the same query
+and inspect its frame type (`isinstance(result._nodes, pl.DataFrame)`), and read the
+`engine_plans` collect entries. `report['steps']` can include `op: fast_path` entries;
+`used_index` ignores those fast paths, so inspect `steps` for the route actually taken.
 
 ## Polars seeded query routes
 
 These shapes have dedicated native Polars routes when the shape, seed size, dtypes, frame
-mode, and index state satisfy their gates. `report["steps"]` reports the route/seam;
-verify parity against pandas and measure before claiming a speedup.
+mode, and index state satisfy their gates. `report["steps"]` reports the route/seam and
+whether it served or declined; verify parity against pandas and measure before claiming a
+speedup. These are fast paths, not necessarily index paths: `used_index` may be false while
+a fast path serves.
 
 - Cypher and native seeded lookups from known ids using resident indexes, including `IN`
   lists and `GRAPH { ... }` forms.
@@ -133,38 +167,56 @@ pandas fallback output as Polars.
   `g.create_index(...)`; inspect with `g.show_indexes(engine=...)`.
 - Indexes are engine-specific. A `usable=False` row in `show_indexes()` means that index
   cannot serve the query; the planner may use another usable index/fast path or scan. Read
-  `report["steps"]` to see the actual route. Rebind the frame to invalidate indexes.
+  `report["steps"]` to see the actual route. Rebinding a replacement frame invalidates
+  indexes; an in-place edit cannot be detected by the structural fingerprint.
 - `gfql_index_all()` builds both adjacencies, unique `node_id`, and supporting planner
   facts/sidecars; it skips `node_id` on duplicate ids and does not build property or typed
   indexes.
 - Cost gates default to `0.5` for pandas and `0.02` for `polars`/`cudf`/`polars-gpu`;
   property lookups use `0.02`. `index_policy` is `'use'`, `'auto'`, `'force'`, or `'off'`.
 - `index_policy='force'` bypasses the cost gate for coverable queries but still scans an
-  un-coverable shape. `index_policy='off'` is the clean scan baseline.
+  un-coverable shape (`decision_code='not_index_coverable'`), and it is not a blanket
+  result-parity guarantee. `index_policy='off'` disables index paths only—not every
+  GFQL/Polars fast path—so inspect `steps` and result frame types.
+- Known 0.63.2 result-divergence caveats (undirected `to_fixed_point` wave-front and
+  repeated bound edge ids) are listed in `gfql-indexing.md`; compare against
+  `index_policy='off'` where relevant.
 
 ## Call mode and schema strictness
 
 `set_call_mode()` is process-global, so scope it with a `try`/`finally` and restore it when
 only one step needs `'strict'`. There is no per-call `call_mode=` parameter; a request is
 tracked upstream in [pygraphistry#1778](https://github.com/graphistry/pygraphistry/issues/1778).
+It governs whole-graph `call()` analytics without a native Polars implementation.
+
+- Native CPU graph plugins registered `native_polars=True` (`compute_graphblas`,
+  `compute_networkit`, `compute_igraph`, `compute_scipy`, `compute_pagerank`,
+  `layout_igraph`) run natively on Polars and are not bridged.
+- Other whole-graph `call()` analytics without a native plugin (`umap`, `hypergraph`,
+  `compute_cugraph`, `layout_cugraph`, `layout_graphviz`, `collapse`) run off-engine under
+  `call_mode='auto'` (pandas for `polars`, cuDF for `polars-gpu`) and raise
+  `NotImplementedError` under `call_mode='strict'`. `polars-gpu` never moves a GPU analytic
+  to host pandas; if cuDF is unavailable it raises.
+- Direct and Cypher-level procedure paths can have their own backend selection; inspect the
+  result frames/procedure contract rather than assuming `set_call_mode` controls them.
 
 `gfql(..., strict=...)` is separate from off-engine `call_mode`: it chooses absent
 label/property/schema strictness (`'warn'` default, `'strict'`, `'quiet'`; booleans map
 `True`→strict and `False`→quiet). Resolution is explicit argument → bound schema → default.
-Use `g.gfql_validate(...)` or `g.gfql(..., validate=True)` to preflight. The released
-`gfql()` parameters include `query, engine, output, policy, where, language, params,
-validate, shortest_path_backend`, and `strict`; `index_policy` is accepted by the
-`Plottable.gfql` wrapper and is per-call.
+`g.gfql_validate(...)` is the zero-execution preflight; `g.gfql(..., validate=True)` validates
+then executes; `gfql_explain()` also executes under a trace. The released `gfql()` parameters
+include `query, engine, output, policy, where, language, params, validate,
+shortest_path_backend`, and `strict`; `index_policy` is accepted by the `Plottable.gfql`
+wrapper and is per-call.
 
 ## Source anchors
 
-PyGraphistry 0.63.2 (tag commit `2f1ec38303c5b42434ee87acc734236644d2fdce`):
-
 - `graphistry/Engine.py` — `resolve_engine` and `POLARS_ENGINES`.
-- `graphistry/compute/gfql_unified.py` — Polars/cuDF `auto` routes and fallback behavior.
-- `graphistry/compute/gfql/lazy/__init__.py` — call mode, GPU executor, CPU streaming, row-finish
-  streaming policy, GPU `raise_on_fail`.
+- `graphistry/compute/gfql_unified.py` — Polars/cuDF `auto` routes, policy-hook routing, and
+  fallback behavior.
+- `graphistry/compute/gfql/lazy/__init__.py` — call mode, GPU executor, CPU streaming,
+  row-finish streaming policy, GPU `raise_on_fail`.
 - `graphistry/compute/gfql/lazy/engine/polars/{chain,hop_eager,row_pipeline}.py` — native
-  coverage and decline boundaries.
+  coverage, edges-only materialization, and decline boundaries.
 - `graphistry/compute/gfql/strictness.py` — strictness resolution.
 - `docs/source/gfql/engines.rst` and `docs/source/gfql/strict_mode.rst`.

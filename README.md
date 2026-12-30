@@ -151,6 +151,7 @@ Current checked-in benchmark packs show skills improving pass rates significantl
   - Generation ran with no importable `graphistry` package (read-only skill workspace; isolated, configured `CODEX_HOME`); the read-only `graphistry==0.63.2` source tree was used only for the independent functional check.
   - Separate functional execution check (not part of `pass_bool`): ON generated code ran clean under the read-only 0.63.2 tree (`RESULT_COUNT: 1`, `USED_INDEX: True`, `STEPS_TYPE: list`); OFF code failed on `SyntaxError` before execution.
   - Not comparable to earlier packs: different model, effort, journey, and grading mode. An earlier diagnostic pilot used different checks/prompts/effort — no before/after causal claim. Full hashes, derivation, and a portable replay recipe are in the report.
+  - **Historical pin:** the reported numbers and replay inputs are from `afc4684e77b8a7a42584227b48a5eb3c2e075ce6`; use that commit to replay this historical six-case pack because later grading/check hardening changes the journey inputs. The report and numbers are unchanged.
 
 See:
 - [benchmarks/reports/2026-03-01-baseline-isolation-sweep.md](benchmarks/reports/2026-03-01-baseline-isolation-sweep.md) - PyGraphistry suite benchmark

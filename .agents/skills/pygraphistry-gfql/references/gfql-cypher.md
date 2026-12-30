@@ -42,24 +42,28 @@ result = g.gfql("""
 ## Let/DAG extended examples
 
 ```python
-# Multi-stage DAG: sequential refs build on each other
+# Branching refs build on a graph-preserving binding
+from graphistry import e_forward, let, n, ref
+
 result = g.gfql(let({
-    'people': n({'type': 'person'}),
-    'contacts': ref('people', [e_forward({'rel': 'contacts'}), n()]),
-    'owned': ref('contacts', [e_forward({'rel': 'owns'}), n()])
+    'people_graph': [n({'type': 'person'}), e_forward(), n()],
+    'contacts': ref('people_graph', [e_forward({'rel': 'contacts'}), n()]),
+    'owned': ref('people_graph', [e_forward({'rel': 'owns'}), n()])
 }), output='owned')
 ```
 
 ```python
 # Nested let: inner DAGs execute as opaque units for parallel-friendly pipelines
+from graphistry import e_forward, let, n, ref
+
 result = g.gfql(let({
     'social': let({
-        'people': n({'type': 'person'}),
-        'friends': ref('people', [e_forward({'rel': 'knows'}), n()]),
+        'people_graph': [n({'type': 'person'}), e_forward(), n()],
+        'friends': ref('people_graph', [e_forward({'rel': 'knows'}), n()]),
     }),
     'infra': let({
-        'servers': n({'type': 'server'}),
-        'traffic': ref('servers', [e_forward({'rel': 'serves'}), n()]),
+        'servers_graph': [n({'type': 'server'}), e_forward(), n()],
+        'traffic': ref('servers_graph', [e_forward({'rel': 'serves'}), n()]),
     }),
     'combined': ref('social', [e_forward(), n()])
 }), output='combined')
@@ -67,12 +71,17 @@ result = g.gfql(let({
 
 ```python
 # Let + degree computation + visual encoding
+from graphistry import e_forward, let, n, ref
+
 result = g.gfql(let({
-    'seeds': n({'risk_flag': True}),
-    'neighborhood': ref('seeds', [e_forward(max_hops=2), n()]),
+    'seeds_graph': [n({'risk_flag': True}), e_forward(), n()],
+    'neighborhood': ref('seeds_graph', [e_forward(max_hops=2), n()]),
 }))
 result = result.get_degrees().encode_point_color('degree', as_continuous=True)
 ```
+
+`ref()` reads the referenced binding's output graph: a node-only binding has no edges, so
+keep an edge-preserving binding (as above) when a later stage must traverse relationships.
 
 Scope rules for nested `let` (requires pygraphistry >= 0.53.7):
 - Inner bindings do NOT leak to outer scope

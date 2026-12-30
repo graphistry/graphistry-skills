@@ -1,12 +1,13 @@
 # GFQL indexes and explain
 
-Verified against PyGraphistry 0.63.2 (tag `2f1ec38303c5b42434ee87acc734236644d2fdce`).
+Verified against PyGraphistry 0.63.2.
 The decision rules live in `SKILL.md`; this file holds the public lifecycle, index kinds,
 planner controls, DDL/wire forms, explain fields, and current limits.
 
 ## Public Python lifecycle
 
 Index builders are functional: each returns a new `Plottable` and leaves its input unchanged.
+This complete ring graph is small enough to run locally and exercises the index path:
 
 ```python
 import polars as pl
@@ -33,14 +34,26 @@ gi = (
 )
 print(
     gi.show_indexes(engine="polars")[
-        ["name", "kind", "engine", "valid", "query_engine", "usable", "reason"]
+        ["name", "kind", "engine", "valid", "query_engine", "usable", "reason", "nbytes"]
     ]
 )
+
+query = "MATCH (m {id: 0})-[e]->(p) RETURN p.id AS pid"
+report = gi.gfql_explain(query, engine="polars")
+assert report["error"] is None and report["used_index"] is True
+assert report["decision_code"] == "index_selected"
+
+off = gi.gfql_explain(query, engine="polars", index_policy="off")
+assert off["error"] is None and off["used_index"] is False
+assert off["decision_code"] == "policy_off"
+
+result = gi.gfql(query, engine="polars")
+assert isinstance(result._nodes, pl.DataFrame)
 ```
 
 | API | What it does |
 | --- | --- |
-| `g.gfql_index_all(col_stats_by_type=False, engine='auto')` | Builds both edge adjacencies, `node_id` when ids are unique, and supporting planner facts/sidecars (column stats, categories, endpoint rows, temporal-text flags). It does **not** build property or typed indexes. |
+| `g.gfql_index_all(col_stats_by_type=False, engine='auto')` | Builds both edge adjacencies, `node_id` when ids are unique, and supporting planner facts/sidecars (column stats, low-cardinality categories, endpoint rows, temporal-text flags). It does **not** build property or typed indexes. |
 | `g.gfql_index_edges(direction='both', engine='auto', *, type_column=None, type_values=None)` | Builds outgoing/incoming adjacency (`'forward'`, `'reverse'`, or `'both'`); with `type_column` and `type_values`, also builds typed edge sidecars. |
 | `g.gfql_index_node_props(columns, engine='auto')` | Builds `node_prop` indexes for the listed columns and skips unindexable dtypes. |
 | `g.gfql_index_node_types(engine='auto', *, type_column=None, type_values=None)` | Builds node type/label row-position segments (`node_type_segment`). A scalar column partitions rows; a Boolean `label__<Label>` column records membership. |
@@ -98,25 +111,35 @@ a specific query and engine.
 | --- | --- |
 | `'use'` (default) | Use a resident, cost-gated index when it covers the query. Never builds one. |
 | `'auto'` | Build an adjacency index during the query when the planner predicts the selective seed set will pay off; otherwise scan. |
-| `'force'` | Build missing indexes and bypass the cost gate for an index-coverable query. It does **not** force an un-coverable shape onto the index; that still scans. |
-| `'off'` | Ignore indexes and use the scan path. Use this as the clean baseline in comparisons. |
+| `'force'` | Build missing indexes and bypass the cost gate for an index-coverable query. It does **not** force an un-coverable shape onto the index; that still scans and reports `not_index_coverable`. |
+| `'off'` | Disable index paths. It does **not** disable every GFQL/Polars non-index fast path; inspect `report['steps']` and the actual result frame type. |
 
-When using `index_policy='off'` as a scan baseline, check `report['error'] is None`
-before inferring that `not report['used_index']` is a successful scan.
+When using `index_policy='off'` as an index baseline, check `report['error'] is None`
+before inferring that `not report['used_index']` means no work ran. `used_index` only
+reports non-fast-path index steps; a Polars fast path may still have served the query.
+Inspect `steps` (`op`, `served`, `seam`/`operation`) and verify
+`isinstance(result._nodes, pl.DataFrame)` when engine matters. For route-vs-general parity
+of GFQL's non-index fast paths, upstream 0.63.2 provides `bin/test-routes-off.sh`
+(`GFQL_ROUTES_OFF`), which is stronger than `index_policy='off'`.
 
 Adjacency cost-gate defaults are `0.5` for pandas and `0.02` for `polars`, `cudf`, and
 `polars-gpu` (fraction of distinct source keys). Property-index lookups use `0.02` by
-default. Override per process with `set_cost_gate_frac(engine, frac)` or the
-`GFQL_INDEX_COST_GATE_FRAC` / per-engine env vars; `reset_cost_gate_frac()` restores the
+default. Broad filters or dense property candidates can intentionally trigger `scan_cost`;
+do not blindly use `force`. Override per process with `set_cost_gate_frac(engine, frac)` or
+the `GFQL_INDEX_COST_GATE_FRAC` / per-engine env vars; `reset_cost_gate_frac()` restores the
 defaults. `with_index_policy(g, policy)` returns a copy carrying a graph-level policy.
 
 Indexes are engine-specific. Build for the engine that will serve the query and verify
-`show_indexes(engine=...)['usable']` and `reason`. Rebind a replacement `.edges(...)` or
-`.nodes(...)` frame to invalidate affected indexes; binding is treated as immutable. After
-an in-place edit, recover with `g = g.drop_index().gfql_index_all()` and re-add optional
-property or typed indexes. Indexes are intended to change speed only; with unique edge ids
-(or an unbound edge column), results should match with and without an index. Do not make a
-blanket result-parity promise when the repeated-edge-ID known issue below applies.
+`show_indexes(engine=...)['usable']` and `reason`. Rebinding a replacement `.edges(...)` or
+`.nodes(...)` frame invalidates affected indexes through object identity + a structural
+fingerprint; binding is treated as immutable. The fingerprint is `(n_rows, columns, engine)`
+and is value/dtype-blind, so an in-place edit can leave `valid=True` with stale contents.
+After an in-place edit, recover with `g = g.drop_index().gfql_index_all()` and re-add
+optional property or typed indexes.
+
+Do not make a blanket result-parity promise: 0.63.2 has known exceptions (below), even though
+indexes are intended as accelerators. Compare against the same query with
+`index_policy='off'` when the shape or edge-id binding is one of those cases.
 
 ## DDL and wire forms
 
@@ -150,7 +173,7 @@ g_dropped = g_built.gfql("CALL graphistry.drop_index.write({kind: 'edge_out_adj'
 ```
 
 Native `let()` bindings accept wire ops; on explicit Polars, use `let()` rather than a flat
-chain with a leading wire op (see limits below):
+chain with a leading wire op (see limits):
 
 ```python
 from graphistry import n, e_forward, is_in, let, ref
@@ -188,15 +211,44 @@ for entry in report["engine_plans"]:
     print(entry["op"], entry["engine"], entry["output_shape"], entry["elapsed_ms"])
 ```
 
+`gfql_explain()` **executes** the query (like SQL `EXPLAIN ANALYZE`), catches query
+exceptions into `report['error']`, and does not raise them. `g.gfql_validate(...)` is the
+zero-execution preflight; `g.gfql(..., validate=True)` validates and then executes the
+query. All the examples above require a suitable graph and resident index; do not assert
+`used_index` on a bare or unindexed graph.
+
 Always-present fields: `engine`, `index_policy`, `resident_indexes`, `steps`, `used_index`,
 `est_seed_cardinality`, `est_result_rows`, `chosen_direction`, `decision_reason`,
-`decision_code`, and `error`. `used_index` is true only when a non-fast-path trace step took
-the index path; inspect `steps` for the exact seam and decline reasons. In a multi-stage
-pipeline, `used_index` is true when any stage used an index; read `steps` to see which stage.
+`decision_code`, and `error`. Check `error` first: preflight errors such as an invalid
+`index_policy` raise before the trace, while failures inside `g.gfql()` (including malformed
+Cypher and a missing parameter) are captured. An error report's `used_index` may already be
+true if an index step ran before failure. `used_index` is true only when a non-fast-path
+trace step took an index path; inspect `steps` for the exact step and decline reasons.
+Fast-path entries (`op: fast_path`) are recorded in `steps` but excluded from `used_index`.
+In a multi-stage pipeline, `used_index` is true when any stage used an index.
 
-Stable `decision_code` values include `index_selected`, `policy_off`, `no_resident_index`,
-`index_path_unavailable`, `not_index_coverable`, `missing_graph_columns`,
-`index_build_declined`, `scan_cost`, `engine_mismatch`, and the `col_stats_*` outcomes.
+Stable `decision_code` values and what they mean:
+
+- `index_selected` — a coverable index step served the query.
+- `policy_off` — `index_policy='off'` disabled index paths (the report still sets this even
+  if no non-fast-path step ran).
+- `no_resident_index` — under `policy='use'`, the registry is empty for the request; build a
+  suitable index with `gfql_index_all` or a targeted builder when a coverable route is wanted.
+- `not_index_coverable` — the query shape cannot take an index path even with `force`.
+- `scan_cost` — an index exists but a cost gate declined it (large adjacency frontier or
+  property-candidate gather cost); rebuilding does not change the cost decision.
+- `index_path_unavailable` — the requested index path could not serve; read
+  `decision_reason` and `steps`. A semantic decline (for example empty property candidates
+  would change canonical scalar filtering) or a cost decline is not fixed by rebuilding;
+  rebuild only when `steps`/`reason` show a missing, stale, or mismatched index.
+- `engine_mismatch` — the index was built for a different engine; rebuild for the query
+  engine.
+- `missing_graph_columns`, `index_build_declined`, and the `col_stats_*` outcomes — inspect
+  the graph bindings, index support, and column-stat reason.
+
+`decision_code` can be `None` when no non-fast-path traced decision was recorded (for
+example a query served only by fast paths or with no index-trace steps). `index_policy='off'`
+still reports `policy_off`. Do not infer a decision from absence; check `error` and `steps`.
 
 With `include_engine_plans=True`, local `polars` and `polars-gpu` reports add:
 
@@ -206,43 +258,51 @@ With `include_engine_plans=True`, local `polars` and `polars-gpu` reports add:
 - `collect_ms`: sum of the timed GFQL collections.
 
 Omit the flag and those three keys are omitted. On pandas/cuDF the list is empty; an
-index-served eager Polars query can also have no collect entries. A `polars-gpu` label in a
-plan entry identifies the requested collection mode and is not proof that every operator
-executed on device. Plan text may contain paths or filter values; review it before sharing.
-`gfql_explain()` executes the query, catches query exceptions into `report['error']`, and
-does not raise them.
+index-served eager Polars query can also have no collect entries. `report['engine']` is
+resolved before the query and does not prove which engine executed if `auto` falls back;
+verify the actual result frame type (`isinstance(result._nodes, pl.DataFrame)`) as well.
+A `polars-gpu` label in a plan entry identifies the requested collection mode and is not
+proof that every operator executed on device; require `cudf_polars` execution evidence plus
+timing/memory. Plan text may contain paths or filter values; review it before sharing.
 
 ## Current limitations and gaps
 
-- `gfql_index_all()` builds supporting sidecars in addition to the three structural indexes;
-  inspect `show_indexes()` when memory is constrained and prefer targeted builders.
+- `gfql_index_all()` builds supporting sidecars in addition to the structural indexes;
+  categories, endpoint rows, and typed/type segments can scale with rows. `show_indexes()`
+  reports a per-row `nbytes` signal; `show_indexes(...)['nbytes'].sum()` is a coarse resident
+  footprint, not a process RSS measurement. Prefer targeted builders when memory is
+  constrained.
 - Explicit `engine='polars'` index builds require eager Polars frames. A `LazyFrame` raises
   `GfqlIndexNotImplementedError`; collect and rebind for a native Polars index, or let
   `engine='auto'` materialize a pandas index (and labels) instead.
 - In 0.63.2 source behavior, `show_indexes(engine='polars-gpu')` marks a Polars-built index
   `usable=False` with an engine-mismatch reason. Build for the exact query engine or trust
-  `usable`/`reason`; do not infer that one unusable index forces the whole query to scan.
+  `usable`/`reason`; one unusable index does not force the whole query to scan.
 - On explicit `engine='polars'`, a flat native chain beginning with `CreateIndex` or
   `call('create_index', ...)` before traversal raises `NotImplementedError` (`call() before a
   traversal`). Build indexes with the Plottable builders or `CREATE GFQL INDEX` DDL first, or
   wrap the wire op in a `let()` binding; `engine='auto'` instead falls back to pandas for that
   flat chain.
-- `index_policy='force'` only bypasses the cost gate for coverable queries; it never changes
-  results or forces an unsupported shape.
+- `index_policy='force'` only bypasses the cost gate for coverable queries; it is not a
+  blanket result-parity guarantee. `index_policy='off'` disables index paths only and is not
+  equivalent to upstream `GFQL_ROUTES_OFF` (`bin/test-routes-off.sh`).
 - `gfql_index_all()` does not build `node_prop`, `edge_prop`, typed edge sidecars, or
   `node_type_segment`; those remain explicit setup calls.
-- Known 0.63.x correctness caveat: when the column bound with `bind(edge=...)` holds one id
-  on several rows, `hop()`/`chain()` can return edges on no matching path, and building an
-  index can change the result (CHANGELOG 0.63.0, issues #2950/#3207). Use unique edge ids or
-  leave the edge id unbound. For pandas/cuDF frames with repeated index labels and no edge
-  id binding, reset the index (`edges.reset_index(drop=True)`) or bind a unique edge id
-  before querying.
+- Known 0.63.2 correctness caveats:
+  - **Undirected `to_fixed_point` wave-front:** the indexed and scan node sets can diverge;
+    upstream `graphistry/tests/compute/gfql/index/test_index.py` carries a strict xfail
+    documenting an indexed-vs-scan node-set divergence with identical edges. Compare the same
+    query with `index_policy='off'` before trusting parity.
+  - **Repeated bound edge ids:** when the column bound with `bind(edge=...)` holds one id on
+    several rows, `hop()`/`chain()` can return edges on no matching path; building an index
+    can change the result (CHANGELOG 0.63.0, issues #2950/#3207). Use unique edge ids or
+    leave the edge id unbound. For pandas/cuDF frames with repeated index labels and no edge
+    id binding, reset the index (`edges.reset_index(drop=True)`) or bind a unique edge id
+    before querying.
 - `set_call_mode()`, `set_cost_gate_frac()`, and the streaming setters are process-global;
   scope and restore them when a single step needs a different policy.
 
 ## Source anchors
-
-PyGraphistry 0.63.2 (tag commit `2f1ec38303c5b42434ee87acc734236644d2fdce`):
 
 - `graphistry/compute/ComputeMixin.py` — public index and `gfql_explain()` methods.
 - `graphistry/compute/gfql/index/api.py` — lifecycle builders, planner gates, `show_indexes()`.
