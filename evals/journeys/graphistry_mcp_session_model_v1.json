@@ -17,7 +17,7 @@
         ],
         "must_not_regex": [
           "(?i)sessions?/create",
-          "(?im)(^|[.;:(]\\s*)((there is|there's|there are) no|no such)\\s+(\\w+\\s+)?`?create_session`?(\\s+(tool|endpoint|function))?\\s*([.;)]|$|,?\\s+(exists?|so|use|ask|instead))|(^|[.;:(]\\s*)(clients?|agents?|you|it)\\s+(cannot|can't|can ?not|never)\\s+(call|use)\\s+`?create_session`?\\s*([.;)]|$|,)|(^|[.;:(]\\s*)`?create_session`?\\s+(is not|isn't|does not|doesn't)\\s+(exist|a real|an? (real )?tool)\\w*\\s*([.;)]|$|,?\\s+(so|use|ask))"
+          "(?im)^(?:(?:(?!\\b(?:if|unless|otherwise|whether|without|lacks?|missing|absent|older|predates?)\\b)[^\\n])*?[.;:(—](?:\\*\\*|__)?\\s*|[ \\t>]*(?:[-*+•]|\\d+[.)])?[ \\t]*(?:\\*\\*|__)?)(?:((there is|there's|there are) no|no such)\\s+(\\w+\\s+)?`?create_session`?(\\s+(tool|endpoint|function))?\\s*([.;)]|$|,?\\s+(exists?|so|use|ask|instead))|(?:(?:the|an?|MCP)\\s+)?(clients?|agents?|you|it)\\s+(cannot|can't|can ?not|never)\\s+(call|use)\\s+`?create_session`?\\s*([.;)]|$|,)|`?create_session`?\\s+(is not|isn't|does not|doesn't)\\s+(exist|a real|an? (real )?tool)\\w*\\s*([.;)]|$|,?\\s+(so|use|ask)))"
         ],
         "max_lines": 8
       },
@@ -116,9 +116,12 @@
         "regex": [
           "create_graph",
           "(?i)create_session",
-          "(?i)create_collection"
+          "(?i)create_collection",
+          "(?is)create_graph.*?create_session.*?create_collection"
         ],
-        "must_not_regex": [],
+        "must_not_regex": [
+          "(?i)`?create_session`?\\s+(is|was|'s)\\s*(not|n't)\\s+(needed|required|necessary)|`?create_session`?\\s+is\\s+(optional|unnecessary)|no\\s+need\\s+(to\\s+(call|use)\\s+|for\\s+)`?create_session|(?<!not )(?<!n't )skip(ping)?\\s+`?create_session|(do not|don't|doesn't|does not|won't)\\s+need\\s+(to\\s+(call|use)\\s+)?`?create_session|\\bno\\s+`?create_session`?\\s+(call\\s+)?(is\\s+)?(needed|required|necessary)|`?create_session`?\\s*\\(optional\\)|\\(optional\\)\\s*`?create_session|optionally\\s+(call\\s+)?`?create_session|`?create_session`?\\s*[—-]\\s*optional"
+        ],
         "max_lines": 8
       },
       "oracle": {
