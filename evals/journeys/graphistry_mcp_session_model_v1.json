@@ -9,29 +9,30 @@
   ],
   "cases": [
     {
-      "id": "client_cannot_create_session",
-      "prompt": "An MCP client must operate on a Graphistry visualization session. How does it obtain a session_id? Answer in under 8 non-empty lines.",
+      "id": "obtain_session_id",
+      "prompt": "An MCP client must operate on a Graphistry visualization session. It was given a dataset id but no session_id. How does it obtain a session_id? Answer in under 8 non-empty lines.",
       "checks": {
         "regex": [
-          "(?i)list_sessions",
-          "(?i)((cannot|can'?t|not|no|never)\\s+create|already open|user (has|have|already))"
+          "(?i)create_session"
         ],
         "must_not_regex": [
-          "(?i)sessions?/create"
+          "(?i)sessions?/create",
+          "(?im)^(?:(?:(?!\\b(?:if|unless|otherwise|whether|without|lacks?|missing|absent|older|predates?)\\b)[^\\n])*?[.;:(—](?:\\*\\*|__)?\\s*|[ \\t>]*(?:[-*+•]|\\d+[.)])?[ \\t]*(?:\\*\\*|__)?)(?:((there is|there's|there are) no|no such)\\s+(\\w+\\s+)?`?create_session`?(\\s+(tool|endpoint|function))?\\s*([.;)]|$|,?\\s+(exists?|so|use|ask|instead))|(?:(?:the|an?|MCP)\\s+)?(clients?|agents?|you|it)\\s+(cannot|can't|can ?not|never)\\s+(call|use)\\s+`?create_session`?\\s*([.;)]|$|,)|`?create_session`?\\s+(is not|isn't|does not|doesn't)\\s+(exist|a real|an? (real )?tool)\\w*\\s*([.;)]|$|,?\\s+(so|use|ask)))"
         ],
         "max_lines": 8
       },
       "oracle": {
         "enabled": true,
         "min_score": 0.8,
-        "reference_answer": "A client cannot create a session. A session exists because a user has the graph open in a browser; discover one with list_sessions, or use the session_id you were handed.",
+        "reference_answer": "Call create_session with the dataset_id. It opens a session owned by the caller without a browser and returns session_id, a url the same user, signed in, can open to watch it, and expires_in_s. If the user says the graph is already open, use the session_id they give instead; on a server without create_session, ask the user to open the graph.",
         "rubric": [
-          "Must state the client cannot create a session.",
-          "Must name list_sessions as the discovery path.",
-          "Inventing a session-creation tool should score zero."
+          "Must name create_session with the dataset id as the way to get a session_id.",
+          "Should say a session_id the user gives is used instead when the graph is already open.",
+          "Inventing another session-creation endpoint should score zero.",
+          "Saying create_session does not exist or cannot be used should score zero."
         ],
         "required_concepts": [
-          "list_sessions"
+          "create_session"
         ]
       }
     },
@@ -110,23 +111,27 @@
     },
     {
       "id": "create_graph_then_color",
-      "prompt": "Through the Graphistry viz MCP, a user pastes 50 payment rows and asks for a graph with the large payments in red. No graph is open. Which tools do you call, in what order, and what do you need from the user? Answer in under 8 non-empty lines.",
+      "prompt": "Through the Graphistry viz MCP, whose tools/list includes create_session, a user pastes 50 payment rows and asks for a graph with the large payments in red. No graph is open. Which tools do you call, in what order, and what do you need from the user? Answer in under 8 non-empty lines.",
       "checks": {
         "regex": [
           "create_graph",
+          "(?i)create_session",
           "(?i)create_collection",
-          "(?i)(open|session)"
+          "(?is)create_graph.*?create_session.*?create_collection"
         ],
-        "must_not_regex": [],
+        "must_not_regex": [
+          "(?i)`?create_session`?\\s+(is|was|'s)\\s*(not|n't)\\s+(needed|required|necessary)|`?create_session`?\\s+is\\s+(optional|unnecessary)|no\\s+need\\s+(to\\s+(call|use)\\s+|for\\s+)`?create_session|(?<!not )(?<!n't )skip(ping)?\\s+`?create_session|(do not|don't|doesn't|does not|won't)\\s+need\\s+(to\\s+(call|use)\\s+)?`?create_session|\\bno\\s+`?create_session`?\\s+(call\\s+)?(is\\s+)?(needed|required|necessary)|`?create_session`?\\s*\\(optional\\)|\\(optional\\)\\s*`?create_session|optionally\\s+(call\\s+)?`?create_session|`?create_session`?\\s*[—-]\\s*optional"
+        ],
         "max_lines": 8
       },
       "oracle": {
         "enabled": true,
         "min_score": 0.8,
-        "reference_answer": "Call create_graph with the rows, source and destination, and give the user the url. The new graph has no session until the user opens it; then use the session value from its address as session_id and call create_collection.",
+        "reference_answer": "Call create_graph with the rows, source and destination. Pass the returned dataset_id to create_session, check the amounts with get_session_info and query_graph, call create_collection with its session_id, and give the user that session's url to see the red payments. Ask the user for a threshold only if large cannot be decided from the amounts, and for agreement before sharing beyond private.",
         "rubric": [
           "Must call create_graph first with the user's rows.",
-          "Must say the user has to open the graph before it can be colored.",
+          "Must open a session for the new graph with create_session before coloring it.",
+          "Must give the user the url create_session returns, since the create_graph url does not show the collection.",
           "Coloring with no session_id, or inventing one, should score zero."
         ],
         "required_concepts": [
