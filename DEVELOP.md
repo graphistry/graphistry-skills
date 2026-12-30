@@ -97,7 +97,10 @@ cd ~/Work/pygraphistry && PYTHONPATH="$PWD" python3 \
   --journey-dir /path/to/graphistry-skills/evals/journeys
 ```
 
-The functional checker extracts Python code blocks from responses, runs them with pygraphistry, and validates: no exceptions, expected output strings, correct result shapes.
+The functional checker extracts Python code blocks from responses, runs them with pygraphistry, and
+validates: no exceptions, expected output strings, correct result shapes, and optional
+`expect_exact_stdout_lines` (exact stdout lines, with one optional terminal newline; diagnostics
+retain the first 500 characters as `actual_stdout_head`).
 
 **Precondition — keep the eval box's `graphistry` current.** Agents under evaluation often probe the
 installed package before answering. If the importable `graphistry` predates a feature the skills
@@ -213,18 +216,36 @@ Each case's `checks` object supports:
 
 - `must_contain` / `must_not_contain`: literal substring checks over the full response.
 - `regex` / `must_not_regex`: regex checks over the full response (prose + code).
-- `python_block_must_not_regex`: regex exclusions applied to extracted code blocks: fenced
-  `python` and `py` blocks are collected; if neither language fence is present, the check falls
-  back to any fenced block. Use this for fabricated-API or guessed-key guards so corrective prose
-  (for example "do not use `schema_mode=`") is still allowed while actual code usage fails. An
-  invalid pattern fails closed (counts as failed with an `error` detail).
-- `python_block`, `python_ast_parse`, `python_ast_calls`, `python_ast_call_kwargs`: structural
-  checks on the first extracted code block (same `python`/`py`/any-fence order as above).
+- `python_block_must_not_regex`: regex exclusions applied to extracted Python blocks. Guarded
+  Python checks collect fenced `python`/`py` blocks in response order (mixing both languages); if
+  neither language fence is present, they fall back to any fenced block. Each block is parsed and
+  comments/docstrings are removed before matching; other string literals (including mapping keys
+  such as `report['index_used']`) remain visible. Use this for fabricated-API or guessed-key
+  guards so corrective prose and comments are allowed while actual code usage fails. Missing/empty
+  blocks, any malformed Python block, or an invalid pattern fail closed with an `error` detail.
+- `python_ast_no_attr_on_call`: list of `{"call": "...", "attrs": [...]}` specs. Parses all
+  Python blocks and rejects attribute access on variables assigned from the named call (for
+  example `res = g.gfql_explain(...); res.error`) or directly on the call across blocks, while
+  allowing bracket access and arbitrary variable names.
+- `python_ast_explain_decision`: list of `{"call": "...", "key": "...", "value": "..."}` specs.
+  Requires a positive assertion or explicit wrong-value failure guard comparing the named explain
+  call's mapping key (directly, in `assert a and b`, reversed operands, or through valid aliases)
+  with the exact expected string. Negated comparisons, print-only comparisons, weaker checks such
+  as `!= 'index_selected'`, and shadowed or fabricated report variables do not satisfy it.
+- `python_ast_call_order`: list of `{"earlier": "...", "later": "..."|[...]}` specs. Parses all
+  Python blocks and requires a later-named call after an earlier-named call. Chained calls use
+  their end positions, so `g.edges(...).gfql_index_all(...)` orders the outer call after its
+  inner receiver.
+- `python_block`, `python_ast_parse`, `python_ast_calls`, `python_ast_call_kwargs`: unchanged
+  legacy structural checks on the first extracted code block using `python`-then-`py` selection.
 - `max_lines` / `min_lines`: non-empty line guardrails.
 
-After editing journey checks, run `python3 scripts/ci/validate_eval_checks.py`. It exercises positive,
-negative, corrective-prose, multi-block, invalid-regex, and single-defect controls without a model
-call, network access, or a pygraphistry install.
+After editing journey checks, run `python3 scripts/ci/validate_eval_checks.py`. It exercises
+positive, negative, corrective-comment/docstring, missing/empty-fence, malformed-later-block,
+arbitrary/cross-block attribute, wrong/negated/print-only/shadowed decision checks, positive
+assertion forms, drop-only-rebuild, chained-call, py/python source order, any-fence fallback,
+reassigned-alias (timeout-protected), and single-defect controls without a model call, network
+access, or a pygraphistry install.
 
 ## Sweep Recipes
 

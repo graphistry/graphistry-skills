@@ -88,6 +88,28 @@ def check_functional(exec_result: dict, functional_cfg: dict) -> dict:
         if not passed:
             all_pass = False
 
+    expect_exact_lines = functional_cfg.get("expect_exact_stdout_lines")
+    if expect_exact_lines is not None:
+        stdout = exec_result["stdout"]
+        passed = False
+        detail = None
+        if isinstance(expect_exact_lines, list) and all(isinstance(line, str) for line in expect_exact_lines):
+            expected = "\n".join(expect_exact_lines)
+            actual = stdout[:-1] if stdout.endswith("\n") else stdout
+            passed = actual == expected
+            if not passed:
+                detail = "stdout did not match expected lines"
+        else:
+            detail = "expect_exact_stdout_lines must be a list of strings"
+        checks["stdout_exact"] = {
+            "pass": passed,
+            "expected_lines": expect_exact_lines,
+            "actual_stdout_head": stdout[:500],
+            "detail": detail if not passed else "OK",
+        }
+        if not passed:
+            all_pass = False
+
     if functional_cfg.get("expect_result_nodes_gt") is not None:
         threshold = functional_cfg["expect_result_nodes_gt"]
         # Try to extract RESULT_COUNT from stdout

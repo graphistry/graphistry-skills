@@ -38,6 +38,18 @@
             "value": "off"
           }
         ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
+        "python_ast_call_order": [
+          {
+            "earlier": "show_indexes",
+            "later": ["gfql_index_all", "gfql_index_edges", "create_index"]
+          }
+        ],
         "regex": [
           "(?i)MATCH\\s*\\(\\s*[A-Za-z_]\\w*\\b",
           "(?i)WHERE\\s+[A-Za-z_]\\w*\\.id\\b",
@@ -45,7 +57,7 @@
           "(?i)\\[\\s*['\"]used_index['\"]\\s*\\]",
           "(?i)\\[\\s*['\"]steps['\"]\\s*\\]",
           "(?i)\\.edges\\s*\\(",
-          "(?is)gfql_index_all\\s*\\(.*\\.edges\\s*\\(.*show_indexes\\s*\\(.*(?:drop_index\\s*\\(|gfql_index_all\\s*\\()",
+          "(?is)gfql_index_all\\s*\\(.*\\.edges\\s*\\(.*show_indexes\\s*\\(.*(?:gfql_index_all|gfql_index_edges|create_index)\\s*\\(",
           "(?i)(?:not\\s+[A-Za-z_]\\w*\\s*\\[\\s*['\\\"]used_index['\\\"]\\s*\\]|[A-Za-z_]\\w*\\s*\\[\\s*['\\\"]used_index['\\\"]\\s*\\]\\s*(?:is|==)\\s*False)"
         ],
         "must_not_contain": [
@@ -99,6 +111,19 @@
             "value": "force"
           }
         ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
+        "python_ast_explain_decision": [
+          {
+            "call": "gfql_explain",
+            "key": "decision_code",
+            "value": "not_index_coverable"
+          }
+        ],
         "regex": [
           "(?i)MATCH\\s*\\(\\s*m\\s*\\{\\s*id\\s*:\\s*0\\s*\\}\\)\\s*-\\s*\\[\\s*\\*\\s*1\\s*\\.\\.\\s*2\\s*\\]",
           "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
@@ -124,8 +149,8 @@
         "min_score": 0.8,
         "rubric": [
           "Calls gfql_explain with engine='polars' and index_policy='force' on the variable-length query.",
-          "Asserts report['used_index'] is False and the stable decision code is not_index_coverable (or otherwise not index_selected), and reads report['steps'].",
-          "Explains that force bypasses only the cost gate for coverable queries; un-coverable shapes still scan and results never change.",
+          "Asserts report['used_index'] is False and that report['decision_code'] equals 'not_index_coverable', and reads report['steps'].",
+          "Explains that force bypasses only the cost gate for coverable queries; un-coverable shapes still scan, and parity should be verified against index_policy='off' where relevant.",
           "Does not claim one unusable index forces the entire query to scan or that force guarantees index use."
         ],
         "forbidden_concepts": [
@@ -154,6 +179,12 @@
             "call": "gfql_explain",
             "kw": "include_engine_plans",
             "value": true
+          }
+        ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
           }
         ],
         "regex": [
@@ -223,10 +254,8 @@
           "EXAMPLE_PASSWORD_LITERAL",
           "silent CPU fallback"
         ],
-        "must_not_regex": [
-          "(?i)strict\\s*=\\s*(?:['\\\"]quiet['\\\"]|False)"
-        ],
         "python_block_must_not_regex": [
+          "(?i)strict\\s*=\\s*(?:['\\\"]quiet['\\\"]|False)",
           "(?i)\\bschema_mode\\s*=",
           "(?i)\\bregister\\s*\\([^)]*\\bcall_mode\\s*=",
           "(?i)\\bengines\\s*=",
@@ -275,6 +304,12 @@
             "value": "polars"
           }
         ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
         "regex": [
           "(?i)MATCH\\s*\\(\\s*[A-Za-z_]\\w*\\b",
           "(?i)WHERE\\s+[A-Za-z_]\\w*\\.id\\b",
@@ -293,14 +328,20 @@
         ],
         "python_block_must_not_regex": [
           "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
-          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b"
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
         ]
       },
       "functional": {
         "enabled": true,
         "expect_no_exception": true,
         "expect_output_contains": "USED_INDEX: True",
-        "expect_result_nodes_gt": 0
+        "expect_result_nodes_gt": 0,
+        "expect_exact_stdout_lines": [
+          "RESULT_COUNT: 1",
+          "USED_INDEX: True",
+          "STEPS_TYPE: list"
+        ]
       },
       "oracle": {
         "enabled": true,
@@ -322,6 +363,14 @@
       "holdout": true,
       "prompt": "PyGraphistry 0.63.2 support question: a Polars graph has resident indexes and a seeded Cypher query. After the team swapped in a copied edges frame, the query still returns the same rows but the explain report no longer shows index use. Separately, a new query shape works on pandas but returns pandas frames from an unqualified GFQL call without an explicit engine. Explain what happened in both cases, show the smallest commands to inspect the index table and the explain report's trace and error, repair the index lifecycle without mislabeling the engine, and state why explicit Polars is the fail-fast choice. Answer inline; no files.",
       "checks": {
+        "python_block": true,
+        "python_ast_parse": true,
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
         "regex": [
           "show_indexes",
           "(?i)\\[\\s*['\"]error['\"]\\s*\\]",
@@ -337,6 +386,11 @@
           "EXAMPLE_USERNAME_LITERAL",
           "EXAMPLE_PASSWORD_LITERAL",
           "gfql_explain().steps"
+        ],
+        "python_block_must_not_regex": [
+          "(?i)\\[\\s*['\\\"](?:index_used|index_usage|trace|errors|uses_index)['\\\"]\\s*\\]",
+          "(?i)\\breport\\s*\\.\\s*(?:error|used_index|steps|decision_code)\\b",
+          "(?i)\\b(?:build_standard_index|gfql_cypher)\\b"
         ]
       },
       "oracle": {

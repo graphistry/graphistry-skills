@@ -8,18 +8,40 @@ install. Keeps the GFQL 0.63.2 journey checks honest as prompts/skills evolve.
 from __future__ import annotations
 
 import json
+import signal
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from scripts.agent_eval_loop import grade_response  # noqa: E402
+from scripts.evals.gfql_functional_check import check_functional  # noqa: E402
+
+
+@contextmanager
+def _time_limit(seconds: int):
+    if not hasattr(signal, "SIGALRM"):
+        yield
+        return
+
+    def _handler(signum, frame):
+        raise TimeoutError(f"control exceeded {seconds}s")
+
+    old_handler = signal.signal(signal.SIGALRM, _handler)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old_handler)
 
 JOURNEY_0632 = ROOT / "evals" / "journeys" / "pygraphistry_gfql_0632_index_explain_v1.json"
 HOLDOUT_ID = "gfql_0632_holdout_seeded_auto_boundary"
 JOURNEY_TRANSFER = ROOT / "evals" / "journeys" / "pygraphistry_gfql_0632_transfer_v1.json"
 TRANSFER_HOLDOUT_ID = "gfql_0632_transfer_holdout_unindexable_prop_rebind"
+JOURNEY_POLARS = ROOT / "evals" / "journeys" / "pygraphistry_gfql_polars_engines_v1.json"
 
 TEACH_TOKENS = (
     "gfql_index_all(",
@@ -109,6 +131,27 @@ print('RESULT_COUNT:', len(result._nodes))
 print('USED_INDEX:', report['used_index'])
 print('STEPS_TYPE:', type(report['steps']).__name__)
 ```""",
+    "gfql_0632_holdout_seeded_auto_boundary": """```python
+import graphistry
+import polars as pl
+
+nodes = pl.DataFrame({'id': list(range(60))})
+edges = pl.DataFrame({'src': list(range(59)) + [59], 'dst': list(range(1, 60)) + [0]})
+g = graphistry.edges(edges, 'src', 'dst').nodes(nodes, 'id').gfql_index_all(engine='polars')
+g2 = g.edges(edges.clone(), 'src', 'dst')
+print(g2.show_indexes(engine='polars')[['name', 'valid', 'usable', 'reason']])
+g3 = g2.drop_index().gfql_index_all(engine='polars')
+q = "MATCH (m {id: 0})-[e]->(p) WHERE m.id = 0 RETURN p.id AS pid"
+report = g3.gfql_explain(q, engine='polars')
+assert report['error'] is None
+print(report['steps'])
+```
+Rebinding a copied edges frame invalidates edge-backed indexes, so show_indexes
+marks them stale and we rebuild with drop_index/gfql_index_all. The unqualified
+call used engine='auto': it tried Polars first and fell back to pandas because the
+shape was unsupported, while explicit engine='polars' fails fast with
+NotImplementedError. Inspect report['error'] and report['steps']; do not mislabel
+pandas as Polars.""",
 }
 
 NEGATIVES = {
@@ -143,6 +186,28 @@ print('RESULT_COUNT:', len(result._nodes))
 print('USED_INDEX:', report['used_index'])
 print('STEPS_TYPE:', type(report['steps']).__name__)
 ```""",
+    "gfql_0632_holdout_seeded_auto_boundary": """```python
+import graphistry
+import polars as pl
+
+nodes = pl.DataFrame({'id': list(range(60))})
+edges = pl.DataFrame({'src': list(range(59)) + [59], 'dst': list(range(1, 60)) + [0]})
+g = graphistry.edges(edges, 'src', 'dst').nodes(nodes, 'id').gfql_index_all(engine='polars')
+g2 = g.edges(edges.clone(), 'src', 'dst')
+print(g2.show_indexes(engine='polars')[['name', 'valid', 'usable', 'reason']])
+g3 = g2.drop_index().gfql_index_all(engine='polars')
+q = "MATCH (m {id: 0})-[e]->(p) WHERE m.id = 0 RETURN p.id AS pid"
+report = g3.gfql_explain(q, engine='polars')
+assert report['error'] is None
+print(report['steps'])
+print(report['index_used'])
+```
+Rebinding a copied edges frame invalidates edge-backed indexes, so show_indexes
+marks them stale and we rebuild with drop_index/gfql_index_all. The unqualified
+call used engine='auto': it tried Polars first and fell back to pandas because the
+shape was unsupported, while explicit engine='polars' fails fast with
+NotImplementedError. Inspect report['error'] and report['steps']; do not mislabel
+pandas as Polars.""",
 }
 
 
@@ -292,6 +357,39 @@ def main() -> int:
         errors.append("functional prompt missing explicit 'USED_INDEX: ' separator contract")
     if cases["gfql_0632_functional_tiny_index_explain"]["functional"]["expect_output_contains"] != "USED_INDEX: True":
         errors.append("functional expectation must be 'USED_INDEX: True'")
+    functional_cfg = cases["gfql_0632_functional_tiny_index_explain"]["functional"]
+    expected_exact_lines = ["RESULT_COUNT: 1", "USED_INDEX: True", "STEPS_TYPE: list"]
+    if functional_cfg.get("expect_exact_stdout_lines") != expected_exact_lines:
+        errors.append("functional exact stdout contract changed")
+    if "expect_exact_stdout_lines" in cases["gfql_0632_functional_tiny_index_explain"]["checks"]:
+        errors.append("functional exact output contract leaked into deterministic checks")
+
+    holdout_checks = cases[HOLDOUT_ID]["checks"]
+    if holdout_checks.get("python_block") is not True:
+        errors.append("historical comparator holdout missing python_block=true")
+    if holdout_checks.get("python_ast_parse") is not True:
+        errors.append("historical comparator holdout missing python_ast_parse=true")
+    if not holdout_checks.get("python_block_must_not_regex"):
+        errors.append("historical comparator holdout missing Python guard regexes")
+    if not holdout_checks.get("python_ast_no_attr_on_call"):
+        errors.append("historical comparator holdout missing explain attribute guard")
+
+    polars_journey = json.loads(JOURNEY_POLARS.read_text(encoding="utf-8"))
+    polars_cases = {c["id"]: c for c in polars_journey.get("cases", [])}
+    auto_oracle = polars_cases.get("polars_auto_engine_regression", {}).get("oracle", {})
+    auto_rubric = " ".join(auto_oracle.get("rubric", []))
+    auto_forbidden = " ".join(auto_oracle.get("forbidden_concepts", []))
+    if "result frame type" not in auto_rubric or "report['engine']" not in auto_rubric:
+        errors.append("Polars auto rubric must require result-frame verification over report['engine']")
+    if "always resolves a Polars input graph to pandas" not in auto_forbidden:
+        errors.append("Polars auto rubric must reject the old always-pandas claim")
+    parity_rubric = " ".join(
+        polars_cases.get("polars_parity_or_decline_no_fake_fallback", {})
+        .get("oracle", {})
+        .get("rubric", [])
+    )
+    if "never silently bridges traversal ops" in parity_rubric:
+        errors.append("Polars parity rubric still has the absolute never-bridge claim")
 
     # Positive and negative polarity per development case.
     for cid, text in POSITIVES.items():
@@ -450,6 +548,345 @@ def main() -> int:
     ok, score, detail = grade_response(mutated, transfer_cases[cid]["checks"])
     if ok or not detail_failed(detail, "python_ast_calls"):
         errors.append(f"{cid}: missing show_indexes mutation not rejected (score={score})")
+    control_count += 1
+
+    # Guarded Python checks fail closed on absent or empty code fences.
+    cid = "gfql_0632_force_uncoverable_scan"
+    for label, text in (
+        (
+            "missing_fence",
+            "Use gfql_explain with index_policy='force'; inspect report['error'], "
+            "report['used_index'], report['steps'], and not_index_coverable.",
+        ),
+        ("empty_fence", "```python\n\n```"),
+    ):
+        ok, score, detail = grade_response(text, cases[cid]["checks"])
+        guard_entries = detail.get("python_block_must_not_regex") or []
+        if (
+            ok
+            or not guard_entries
+            or any(entry.get("ok") for entry in guard_entries)
+            or not all(entry.get("error") for entry in guard_entries)
+        ):
+            errors.append(f"{cid}: {label} did not fail closed (score={score})")
+        control_count += 1
+
+    # A malformed later Python block fails guarded checks; legacy first-block AST stays unchanged.
+    cid = "gfql_0632_explain_errors_privacy_plans"
+    invalid_later = POSITIVES[cid] + "\n```python\nthis is not valid python(\n```\n"
+    ok, score, detail = grade_response(invalid_later, cases[cid]["checks"])
+    guard_entries = detail.get("python_block_must_not_regex") or []
+    if ok or not any("Malformed Python block 2" in str(entry.get("error")) for entry in guard_entries):
+        errors.append(f"{cid}: malformed second Python block did not fail closed (score={score})")
+    legacy_ok, _, legacy_detail = grade_response(invalid_later, {"python_ast_parse": True})
+    if not legacy_ok:
+        errors.append(f"legacy python_ast_parse semantics changed on a later block: {legacy_detail}")
+    control_count += 2
+
+    # Corrective comments/docstrings are ignored; strings used as keys remain guarded.
+    cid = "gfql_0632_force_uncoverable_scan"
+    corrected = POSITIVES[cid].replace(
+        "```python\n",
+        "```python\n"
+        "\"\"\"Corrective docstring: never use report.error, report['index_used'], or build_standard_index.\"\"\"\n"
+        "# corrective comment: never report.trace or gfql_cypher\n",
+        1,
+    )
+    ok, score, detail = grade_response(corrected, cases[cid]["checks"])
+    if not (ok and score == 1.0):
+        errors.append(f"{cid}: corrective comments/docstring rejected (score={score} detail={detail})")
+    control_count += 1
+
+    # Arbitrary explain variable names must not bypass attribute guards.
+    cid = "gfql_0632_explain_errors_privacy_plans"
+    bad_attr = POSITIVES[cid].replace(
+        "print(report['total_ms'], report['collect_ms'])\n```",
+        "print(report['total_ms'], report['collect_ms'])\n"
+        "res = g.gfql_explain(query, engine='polars')\n"
+        "print(res.error)\n```",
+        1,
+    )
+    ok, score, detail = grade_response(bad_attr, cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_no_attr_on_call"):
+        errors.append(f"{cid}: arbitrary explain attribute access not rejected (score={score})")
+    control_count += 1
+
+    # Force must compare the real decision_code with not_index_coverable; prose is not enough.
+    cid = "gfql_0632_force_uncoverable_scan"
+    wrong_decision = POSITIVES[cid].replace(
+        "assert report['decision_code'] == 'not_index_coverable'",
+        "assert report['decision_code'] != 'index_selected'",
+        1,
+    ) + "\nThe decision code is not_index_coverable because force still scans."
+    ok, score, detail = grade_response(wrong_decision, cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_explain_decision"):
+        errors.append(f"{cid}: prose-only wrong decision code not rejected (score={score})")
+    control_count += 1
+
+    # Equivalent valid decision checks through aliases, assert-and, reversed operands, and
+    # explicit wrong-value failure guards pass.
+    cid = "gfql_0632_force_uncoverable_scan"
+    equivalent = POSITIVES[cid].replace(
+        "assert report['decision_code'] == 'not_index_coverable'",
+        "decision = report['decision_code']\n"
+        "assert decision == 'not_index_coverable'",
+        1,
+    )
+    ok, score, detail = grade_response(equivalent, cases[cid]["checks"])
+    if not (ok and score == 1.0):
+        errors.append(f"{cid}: equivalent decision alias rejected (score={score} detail={detail})")
+    control_count += 1
+
+    for label, replacement in (
+        (
+            "assert_and",
+            "assert report['error'] is None and report['decision_code'] == 'not_index_coverable'",
+        ),
+        ("reversed", "assert 'not_index_coverable' == report['decision_code']"),
+        (
+            "failure_guard",
+            "if report['decision_code'] != 'not_index_coverable':\n"
+            "    raise AssertionError('unexpected decision_code')",
+        ),
+    ):
+        mutated = POSITIVES[cid].replace(
+            "assert report['decision_code'] == 'not_index_coverable'", replacement, 1
+        )
+        ok, score, detail = grade_response(mutated, cases[cid]["checks"])
+        if not (ok and score == 1.0):
+            errors.append(f"{cid}: valid decision form ({label}) rejected (score={score} detail={detail})")
+        control_count += 1
+
+    for label, replacement in (
+        ("negated", "assert not (report['decision_code'] == 'not_index_coverable')"),
+        ("print_only", "print(report['decision_code'] == 'not_index_coverable')"),
+        (
+            "shadowed_report",
+            "report = {'decision_code': 'not_index_coverable'}\n"
+            "assert report['decision_code'] == 'not_index_coverable'",
+        ),
+        (
+            "inverted_else",
+            "if report['decision_code'] != 'not_index_coverable':\n"
+            "    pass\n"
+            "else:\n"
+            "    raise AssertionError('unexpected decision_code')",
+        ),
+    ):
+        mutated = POSITIVES[cid].replace(
+            "assert report['decision_code'] == 'not_index_coverable'", replacement, 1
+        )
+        ok, score, detail = grade_response(mutated, cases[cid]["checks"])
+        if ok or not detail_failed(detail, "python_ast_explain_decision"):
+            errors.append(f"{cid}: invalid decision form ({label}) not rejected (score={score})")
+        control_count += 1
+
+    fabricated_checks = {
+        "python_ast_explain_decision": [
+            {"call": "gfql_explain", "key": "decision_code", "value": "not_index_coverable"}
+        ]
+    }
+    fabricated = (
+        "```python\n"
+        "report = {'decision_code': 'not_index_coverable'}\n"
+        "assert report['decision_code'] == 'not_index_coverable'\n"
+        "```"
+    )
+    ok, score, detail = grade_response(fabricated, fabricated_checks)
+    if ok or not detail_failed(detail, "python_ast_explain_decision"):
+        errors.append(f"fabricated report accepted (score={score})")
+    control_count += 1
+
+    # Cross-block explain variable assignment followed by attribute misuse.
+    cross_block = (
+        "```py\n"
+        "res = g.gfql_explain('MATCH (n) RETURN n', engine='polars')\n"
+        "```\n"
+        "```python\n"
+        "print(res.error)\n"
+        "```"
+    )
+    attr_checks = {
+        "python_ast_no_attr_on_call": [
+            {"call": "gfql_explain", "attrs": ["error", "used_index", "steps", "decision_code"]}
+        ]
+    }
+    ok, score, detail = grade_response(cross_block, attr_checks)
+    if ok or not detail_failed(detail, "python_ast_no_attr_on_call"):
+        errors.append(f"cross-block explain attribute misuse not rejected (score={score})")
+    control_count += 1
+
+    # Guarded extraction preserves py/python source order; legacy first-block selection is unchanged.
+    mixed = (
+        "```py\n"
+        "print(g.show_indexes(engine='polars'))\n"
+        "```\n"
+        "```python\n"
+        "print(g.gfql_index_all(engine='polars'))\n"
+        "```"
+    )
+    source_order_checks = {
+        "python_ast_call_order": [{"earlier": "show_indexes", "later": "gfql_index_all"}]
+    }
+    ok, score, detail = grade_response(mixed, source_order_checks)
+    if not (ok and score == 1.0):
+        errors.append(f"py/python source-order guard failed score={score} detail={detail}")
+    legacy_ok, _, legacy_detail = grade_response(mixed, {"python_ast_calls": ["show_indexes"]})
+    if legacy_ok:
+        errors.append(f"legacy first-block python selection changed: {legacy_detail}")
+    control_count += 2
+
+    fallback = (
+        "```\n"
+        "print(g.show_indexes(engine='polars'))\n"
+        "print(g.gfql_index_all(engine='polars'))\n"
+        "```"
+    )
+    ok, score, detail = grade_response(fallback, source_order_checks)
+    if not (ok and score == 1.0):
+        errors.append(f"any-fence fallback guard failed score={score} detail={detail}")
+    control_count += 1
+
+    # Arbitrary explain variable names with mapping access are valid.
+    cid = "gfql_0632_force_uncoverable_scan"
+    renamed = POSITIVES[cid].replace("report", "explain_result")
+    ok, score, detail = grade_response(renamed, cases[cid]["checks"])
+    if not (ok and score == 1.0):
+        errors.append(f"{cid}: arbitrary explain variable name rejected (score={score} detail={detail})")
+    control_count += 1
+
+    # Drop-only lifecycle fails even with initial graphistry.edges before the first builder.
+    cid = "gfql_0632_seeded_index_lifecycle"
+    drop_only = POSITIVES[cid].replace(
+        "g2 = g2.drop_index().gfql_index_all(engine='polars')",
+        "g2 = g2.drop_index()",
+        1,
+    )
+    ok, score, detail = grade_response(drop_only, cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_call_order") or not detail_failed(detail, "regex"):
+        errors.append(f"{cid}: drop-only lifecycle mutation not rejected (score={score})")
+    control_count += 1
+
+    # Drop-only transfer recovery must fail.
+    cid = "gfql_0632_transfer_stale_rebind_recovery"
+    drop_only = TRANSFER_POSITIVES[cid].replace(
+        "rebuilt = g2.drop_index().gfql_index_all(engine='polars')",
+        "rebuilt = g2.drop_index()",
+        1,
+    )
+    ok, score, detail = grade_response(drop_only, transfer_cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_ast_call_order"):
+        errors.append(f"{cid}: drop-only transfer recovery not rejected (score={score})")
+    control_count += 1
+
+    # Chained call ordering treats the outer call after its inner receiver.
+    chain_text = (
+        "```python\n"
+        "g2 = g.edges(edges.clone(), 'src', 'dst').drop_index().gfql_index_all(engine='polars')\n"
+        "```"
+    )
+    chain_checks = {"python_ast_call_order": [{"earlier": "edges", "later": "gfql_index_all"}]}
+    ok, score, detail = grade_response(chain_text, chain_checks)
+    if not (ok and score == 1.0):
+        errors.append(f"chained call order control failed score={score} detail={detail}")
+    control_count += 1
+
+    # Reassigned decision alias must terminate and must not satisfy the assertion.
+    cid = "gfql_0632_force_uncoverable_scan"
+    ambiguous = POSITIVES[cid].replace(
+        "assert report['decision_code'] == 'not_index_coverable'",
+        "decision = report['decision_code']\n"
+        "decision = 'not_index_coverable'\n"
+        "assert decision == 'not_index_coverable'",
+        1,
+    )
+    try:
+        with _time_limit(5):
+            ok, score, detail = grade_response(ambiguous, cases[cid]["checks"])
+    except TimeoutError as exc:
+        errors.append(f"{cid}: reassigned-alias regression exceeded timeout: {exc}")
+    else:
+        if ok or not detail_failed(detail, "python_ast_explain_decision"):
+            errors.append(f"{cid}: reassigned decision alias was accepted (score={score})")
+    control_count += 1
+
+    # strict='quiet'/False is code-only: prose contrast passes, code usage fails.
+    cid = "gfql_0632_schema_call_strictness_auto"
+    prose = POSITIVES[cid] + (
+        "\nContrast: strict='quiet' and strict=False suppress warnings; "
+        "avoid them when strict failure is required."
+    )
+    ok, score, detail = grade_response(prose, cases[cid]["checks"])
+    if not (ok and score == 1.0):
+        errors.append(f"{cid}: strict quiet/False prose contrast rejected (score={score})")
+    bad_code = POSITIVES[cid].replace(
+        "set_call_mode('strict')\n```",
+        "set_call_mode('strict')\n"
+        "g.gfql('MATCH (p) RETURN p.id', engine='polars', strict='quiet')\n"
+        "```",
+        1,
+    )
+    ok, score, detail = grade_response(bad_code, cases[cid]["checks"])
+    if ok or not detail_failed(detail, "python_block_must_not_regex"):
+        errors.append(f"{cid}: code strict='quiet' not rejected (score={score})")
+    control_count += 2
+
+    # Functional exact stdout contract: good/extra/missing/wrong-count/wrong-type/exception.
+    exact_cfg = cases["gfql_0632_functional_tiny_index_explain"]["functional"]
+    good_stdout = "RESULT_COUNT: 1\nUSED_INDEX: True\nSTEPS_TYPE: list\n"
+    for label, stdout in (
+        ("terminal_newline", good_stdout),
+        ("no_terminal_newline", good_stdout.rstrip("\n")),
+    ):
+        func_result = check_functional(
+            {"executed": True, "exception": None, "stdout": stdout}, exact_cfg
+        )
+        exact_check = func_result["checks"].get("stdout_exact", {})
+        if (
+            not func_result["pass"]
+            or not exact_check.get("pass")
+            or "actual_stdout" in exact_check
+            or len(exact_check.get("actual_stdout_head", "")) > 500
+        ):
+            errors.append(f"functional exact stdout ({label}) did not pass: {func_result}")
+        control_count += 1
+    for label, stdout in (
+        ("extra", "RESULT_COUNT: 1\nUSED_INDEX: True\nSTEPS_TYPE: list\nEXTRA: x\n"),
+        ("missing", "RESULT_COUNT: 1\nUSED_INDEX: True\n"),
+        ("wrong_count", "RESULT_COUNT: 2\nUSED_INDEX: True\nSTEPS_TYPE: list\n"),
+        ("wrong_type", "RESULT_COUNT: 1\nUSED_INDEX: True\nSTEPS_TYPE: tuple\n"),
+    ):
+        func_result = check_functional(
+            {"executed": True, "exception": None, "stdout": stdout}, exact_cfg
+        )
+        exact_check = func_result["checks"].get("stdout_exact", {})
+        if func_result["pass"] or exact_check.get("pass") is not False:
+            errors.append(f"functional exact stdout ({label}) not rejected: {func_result}")
+        control_count += 1
+    long_result = check_functional(
+        {"executed": True, "exception": None, "stdout": "X" * 600 + "\n"}, exact_cfg
+    )
+    long_exact = long_result["checks"].get("stdout_exact", {})
+    if (
+        long_result["pass"]
+        or long_exact.get("pass") is not False
+        or "actual_stdout" in long_exact
+        or len(long_exact.get("actual_stdout_head", "")) != 500
+    ):
+        errors.append(f"functional diagnostic head not capped at 500 chars: {long_result}")
+    control_count += 1
+    exc_result = check_functional(
+        {"executed": False, "exception": "boom", "stdout": ""}, exact_cfg
+    )
+    if exc_result["pass"] or exc_result["checks"].get("no_exception", {}).get("pass") is not False:
+        errors.append(f"functional exception control not rejected: {exc_result}")
+    control_count += 1
+    legacy_result = check_functional(
+        {"executed": True, "exception": None, "stdout": "OK\nextra\n"},
+        {"expect_no_exception": True, "expect_output_contains": "OK"},
+    )
+    if not legacy_result["pass"] or "stdout_exact" in legacy_result["checks"]:
+        errors.append(f"legacy functional checker behavior changed: {legacy_result}")
     control_count += 1
 
     if errors:

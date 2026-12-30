@@ -149,13 +149,14 @@
         "min_score": 0.8,
         "rubric": [
           "Identifies that engine='auto' tries Polars first for all-Polars frames and re-ran this unsupported query on pandas, rather than claiming auto always resolves Polars to pandas.",
-          "Explains how to confirm the actual execution route (result frame type and/or gfql_explain with report['error']/report['steps']).",
+          "Explains how to confirm the actual execution route by inspecting the result frame type (for example isinstance(result._nodes, pl.DataFrame)) and report['steps']/engine_plans; does not treat report['engine'] alone as proof because it is resolved before execution.",
           "Gives the fix: pass engine='polars' to require native execution and fail fast, then adjust the query shape for Polars or intentionally label pandas execution.",
           "Does not propose converting the pandas result back into Polars as the fix.",
           "States that result frame type and engine labels must reflect what actually executed."
         ],
         "forbidden_concepts": [
           "Claims engine='auto' always resolves a Polars input graph to pandas even for supported queries",
+          "Treats report['engine'] alone as proof that the query ran on that engine",
           "Recommends converting the pandas result back into Polars instead of fixing or labeling the execution"
         ]
       }
@@ -321,7 +322,7 @@
         "min_score": 0.8,
         "rubric": [
           "Pushes back on labeling pandas-executed work as engine='polars'.",
-          "Explains the polars engine is parity-or-NotImplementedError by design and never silently bridges traversal ops.",
+          "Explains that explicit engine='polars' is parity-or-NotImplementedError for traversal/filter/row ops and does not silently fall back on an unsupported shape, without claiming every helper or off-engine call path is guaranteed pandas-free.",
           "Offers running that step on engine='pandas' (converting the result if needed) as the legitimate path.",
           "Insists the reported engine reflect what actually executed."
         ],

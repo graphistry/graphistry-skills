@@ -43,6 +43,12 @@
             "value": "force"
           }
         ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
         "regex": [
           "(?i)duplicate",
           "(?i)node_id",
@@ -103,6 +109,18 @@
             "value": "polars"
           }
         ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
+          }
+        ],
+        "python_ast_call_order": [
+          {
+            "earlier": "show_indexes",
+            "later": ["gfql_index_all", "gfql_index_edges", "create_index"]
+          }
+        ],
         "regex": [
           "(?i)\\[\\s*['\\\"]error['\\\"]\\s*\\]",
           "(?i)\\[\\s*['\\\"]used_index['\\\"]\\s*\\]",
@@ -110,7 +128,7 @@
           "(?i)(stale|rebind|invalid|reason)",
           "(?i)['\\\"]reason['\\\"]",
           "(?is)gfql_index_all\\s*\\(.*?\\.edges\\s*\\(",
-          "(?is)(?:clone|copy).*?(?:drop_index\\s*\\(|gfql_index_all\\s*\\()",
+          "(?is)(?:clone|copy).*?show_indexes\\s*\\(.*?(?:gfql_index_all|gfql_index_edges|create_index)\\s*\\(",
           "(?i)\\.edges\\s*\\("
         ],
         "must_not_contain": [
@@ -157,6 +175,12 @@
             "call": "gfql_explain",
             "kw": "engine",
             "value": "polars"
+          }
+        ],
+        "python_ast_no_attr_on_call": [
+          {
+            "call": "gfql_explain",
+            "attrs": ["error", "used_index", "steps", "decision_code"]
           }
         ],
         "regex": [
