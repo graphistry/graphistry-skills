@@ -103,7 +103,9 @@ zero-execution preflight; `g.gfql(..., validate=True)` validates then executes. 
 local-only and returns a plain dict (`error`, `used_index`, `steps`, `decision_code`,
 `decision_reason`, `resident_indexes`, `engine`, cost estimates): check `error` first, use bracket
 access, and verify exact keys/codes in `references/gfql-indexing.md` (which holds the full decision
-table).
+table). With `include_engine_plans=True`, local `polars`/`polars-gpu` reports add `engine_plans`
+(possibly empty without a collect), `total_ms`, and `collect_ms`; plan text may expose local paths
+or filter values, so review before sharing.
 
 Common signals: `index_selected` (check `steps` for which step used it); `not_index_coverable`
 (force still scans); `policy_off` (the `index_policy='off'` index baseline — `off` disables index paths
